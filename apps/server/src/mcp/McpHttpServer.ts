@@ -1810,7 +1810,7 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
     registrations,
   }).pipe(Layer.provide(layerMcpAuthMiddleware));
 
-/** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
+/** Every tool the Cordon MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
   layerOrchestratorToolkit,
@@ -1888,7 +1888,7 @@ const withoutUndeclaredToolSummary = (
 };
 
 /**
- * Runs a deferred T3 MCP tool by name for ACP harnesses that freeze their tool list
+ * Runs a deferred Cordon MCP tool by name for ACP harnesses that freeze their tool list
  * per turn. Registered directly on `McpServer` so image results pass through intact.
  */
 const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* () {
@@ -1905,7 +1905,7 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
       inputSchema: {
         type: "object",
         properties: {
-          name: { type: "string", description: "Exact T3 MCP tool name." },
+          name: { type: "string", description: "Exact Cordon MCP tool name." },
           arguments: { type: "object", description: "Arguments object for that tool." },
         },
         required: ["name"],
@@ -1925,7 +1925,7 @@ const registerToolCall = Effect.fn("McpHttpServer.registerToolCall")(function* (
         if (invocation?.thread === undefined) {
           return Effect.fail(
             new McpSchema.InvalidParams({
-              message: "tool_call requires an active T3 thread session.",
+              message: "tool_call requires an active Cordon thread session.",
             }),
           );
         }

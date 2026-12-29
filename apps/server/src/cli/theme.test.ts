@@ -35,7 +35,7 @@ const runCli = (args: ReadonlyArray<string>) =>
   );
 
 const makeBaseDir = FileSystem.FileSystem.pipe(
-  Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3code-theme-cli-" })),
+  Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "cordon-theme-cli-" })),
   Effect.provide(NodeServices.layer),
 );
 

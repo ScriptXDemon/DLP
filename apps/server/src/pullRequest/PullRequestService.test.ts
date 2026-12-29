@@ -926,7 +926,7 @@ it.effect("reads a repository once when several worktrees share it", () =>
         project({ id: "p1", title: "cordon", workspaceRoot: "/a", repository: "pingdotgg/t3code" }),
         project({
           id: "p2",
-          title: "t3code worktree",
+          title: "cordon worktree",
           workspaceRoot: "/b",
           repository: "PingDotGG/T3Code",
         }),

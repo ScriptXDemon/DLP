@@ -59,7 +59,7 @@ const layerCliRuntime = Layer.mergeAll(
 );
 
 const connectPublicConfigMissingMessage =
-  "T3 Connect commands are unavailable: this build is missing T3 Connect public configuration.";
+  "Cordon Connect commands are unavailable: this build is missing Cordon Connect public configuration.";
 
 class ConnectPublicConfigMissingError extends CliError.UserError {
   override get message() {
@@ -70,7 +70,7 @@ class ConnectPublicConfigMissingError extends CliError.UserError {
 const connectUnavailableCommand = Command.make("connect", {
   command: Argument.String("command").pipe(Argument.variadic),
 }).pipe(
-  Command.withDescription("T3 Connect is unavailable in builds without public configuration."),
+  Command.withDescription("Cordon Connect is unavailable in builds without public configuration."),
   Command.unlisted,
   Command.withHandler(() =>
     Effect.fail(
@@ -243,7 +243,7 @@ function makeSubcommandEntries(
     {
       name: "feedback",
       description:
-        "Send feedback about Cordon to the T3 team. Set Agent feedback to Automatic in Settings > Maintenance to send from the CLI. To review a report first, ask your agent in a thread.",
+        "Send feedback about Cordon to the Cordon team. Set Agent feedback to Automatic in Settings > Maintenance to send from the CLI. To review a report first, ask your agent in a thread.",
       load: () => import("./cli/feedback.ts").then((m) => m.feedbackCommand),
     },
     {
@@ -337,7 +337,7 @@ function makeSubcommandEntries(
       ? {
           name: "connect",
           description:
-            "Set up T3 Connect for this machine. Same as `t3 up --connect`. With --for, ask a signed-in device to add it instead of signing in here.",
+            "Set up Cordon Connect for this machine. Same as `t3 up --connect`. With --for, ask a signed-in device to add it instead of signing in here.",
           load: () => import("./cli/up.ts").then((m) => m.connectCommand),
         }
       : connectUnavailableCommand,

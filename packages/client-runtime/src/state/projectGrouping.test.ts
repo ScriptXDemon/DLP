@@ -75,7 +75,7 @@ describe("load balancing shared project machines", () => {
   });
 });
 const repositoryIdentity = {
-  canonicalKey: "github.com/t3tools/t3code",
+  canonicalKey: "github.com/t3tools/cordon",
   locator: {
     source: "git-remote" as const,
     remoteName: "upstream",
@@ -211,9 +211,9 @@ describe("buildProjectGroups", () => {
 
   it("preserves every physical clone as a selectable member in repository modes", () => {
     const projects = [
-      makeProject("cordon", "/work/t3code"),
-      makeProject("t3code-2", "/work/t3code-2"),
-      makeProject("t3code-3", "/work/t3code-3"),
+      makeProject("cordon", "/work/cordon"),
+      makeProject("cordon-2", "/work/cordon-2"),
+      makeProject("cordon-3", "/work/cordon-3"),
     ];
 
     for (const mode of ["repository", "repository_path"] as const) {
@@ -221,8 +221,8 @@ describe("buildProjectGroups", () => {
       expect(groups).toHaveLength(1);
       expect(groups[0]?.members.map((member) => member.project.id)).toEqual([
         "cordon",
-        "t3code-2",
-        "t3code-3",
+        "cordon-2",
+        "cordon-3",
       ]);
       expect(groups[0]?.memberProjectRefs).toHaveLength(3);
     }
@@ -351,13 +351,13 @@ describe("buildProjectGroups", () => {
       settings: settings("repository_path"),
     });
     expect(groups.map((group) => group.key)).toEqual([
-      "github.com/t3tools/t3code",
-      "github.com/t3tools/t3code::apps/web",
-      "github.com/t3tools/t3code::apps/api",
+      "github.com/t3tools/cordon",
+      "github.com/t3tools/cordon::apps/web",
+      "github.com/t3tools/cordon::apps/api",
     ]);
     expect(isRepositoryRootProject(root)).toBe(true);
     expect(isRepositoryRootProject(web)).toBe(false);
-    expect(isSubfolderOfRepositoryGroup("github.com/t3tools/t3code", web)).toBe(true);
+    expect(isSubfolderOfRepositoryGroup("github.com/t3tools/cordon", web)).toBe(true);
   });
 
   it("does not treat other shares, sibling folders or POSIX `//` roots as UNC repository members", () => {
@@ -374,38 +374,38 @@ describe("buildProjectGroups", () => {
       }),
     ];
     for (const project of cases) {
-      expect(isSubfolderOfRepositoryGroup("github.com/t3tools/t3code", project)).toBe(false);
+      expect(isSubfolderOfRepositoryGroup("github.com/t3tools/cordon", project)).toBe(false);
     }
   });
 
   it("keeps a fork apart from its upstream checkout and labels it by its own remote", () => {
-    const fork = makeProject("fork", "/work/t3code-fork", {
+    const fork = makeProject("fork", "/work/cordon-fork", {
       repositoryIdentity: {
         ...repositoryIdentity,
         origin: {
-          canonicalKey: "github.com/julius/t3code-fork",
-          displayName: "julius/t3code-fork",
+          canonicalKey: "github.com/julius/cordon-fork",
+          displayName: "julius/cordon-fork",
         },
       },
     });
-    const forkWorktree = makeProject("fork-2", "/work/t3code-fork-2", {
+    const forkWorktree = makeProject("fork-2", "/work/cordon-fork-2", {
       repositoryIdentity: fork.repositoryIdentity,
     });
-    const projects = [makeProject("cordon", "/work/t3code"), fork, forkWorktree];
+    const projects = [makeProject("cordon", "/work/cordon"), fork, forkWorktree];
 
     const groups = buildProjectGroups({ projects, settings: settings("repository") });
     expect(groups.map((group) => group.key)).toEqual([
-      "github.com/t3tools/t3code",
-      "github.com/julius/t3code-fork",
+      "github.com/t3tools/cordon",
+      "github.com/julius/cordon-fork",
     ]);
     expect(groups[1]?.members.map((member) => member.project.id)).toEqual(["fork", "fork-2"]);
-    expect(groups[1]?.label).toBe("julius/t3code-fork");
+    expect(groups[1]?.label).toBe("julius/cordon-fork");
   });
 
   it("applies a physical-project override without dropping its siblings", () => {
-    const first = makeProject("cordon", "/work/t3code");
-    const second = makeProject("t3code-2", "/work/t3code-2");
-    const third = makeProject("t3code-3", "/work/t3code-3");
+    const first = makeProject("cordon", "/work/cordon");
+    const second = makeProject("cordon-2", "/work/cordon-2");
+    const third = makeProject("cordon-3", "/work/cordon-3");
     const groups = buildProjectGroups({
       projects: [first, second, third],
       settings: settings("repository", {
@@ -416,17 +416,17 @@ describe("buildProjectGroups", () => {
     expect(groups).toHaveLength(2);
     expect(groups.flatMap((group) => group.members.map((member) => member.project.id))).toEqual([
       "cordon",
-      "t3code-3",
-      "t3code-2",
+      "cordon-3",
+      "cordon-2",
     ]);
   });
 
   it("dedupes stale registrations at one physical path using the freshest project", () => {
-    const stale = makeProject("stale", "/work/t3code", {
+    const stale = makeProject("stale", "/work/cordon", {
       repositoryIdentity: null,
       updatedAt: "2026-07-01T00:00:00.000Z",
     });
-    const fresh = makeProject("fresh", "/work/t3code/", {
+    const fresh = makeProject("fresh", "/work/cordon/", {
       updatedAt: "2026-07-02T00:00:00.000Z",
     });
 
@@ -448,8 +448,8 @@ describe("project pins and archives", () => {
     buildProjectGroups({ projects, settings: settings("repository") })[0]!;
 
   it("keeps a project visible while its machines disagree", () => {
-    const local = makeProject("local", "/work/t3code");
-    const other = makeProject("remote", "/work/t3code", { environmentId: remote });
+    const local = makeProject("local", "/work/cordon");
+    const other = makeProject("remote", "/work/cordon", { environmentId: remote });
     const partial = group({ ...local, pinnedAt: at, archivedAt: at }, other);
     expect(partial).toMatchObject({ pinned: true, archived: false });
     expect(group({ ...local, archivedAt: at }, { ...other, archivedAt: at }).archived).toBe(true);

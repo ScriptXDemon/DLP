@@ -688,7 +688,7 @@ function ConnectionsSettingsContent({
     }
   };
 
-  // Removing a T3 Connect route preserves account registration; use a separate dialog pointing to
+  // Removing a Cordon Connect route preserves account registration; use a separate dialog pointing to
   // deregistration.
   const [pendingT3ConnectRemoval, setPendingT3ConnectRemoval] =
     useState<EnvironmentPresentation | null>(null);
@@ -726,7 +726,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   const defaultDesktopAdvertisedEndpointKey = defaultDesktopAdvertisedEndpoint
     ? endpointDefaultPreferenceKey(defaultDesktopAdvertisedEndpoint)
     : null;
-  // With T3 Connect on, this machine's server listens on its network addresses even when the
+  // With Cordon Connect on, this machine's server listens on its network addresses even when the
   // desktop's network access is off, so the desktop has none to offer while the server reports them.
   const usesReportedAddresses =
     isPrimaryAccess &&
@@ -1070,7 +1070,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             }
           />
         ) : desktopServerExposureState ? (
-          gt`Only this machine can connect, plus your own devices when T3 Connect is on.`
+          gt`Only this machine can connect, plus your own devices when Cordon Connect is on.`
         ) : (
           gt`Loading…`
         )
@@ -1374,7 +1374,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 <AlertDialogDescription>
                   {pendingDesktopServerExposureMode === "network-accessible"
                     ? gt`Let your other devices connect to Cordon over the network. Pair devices to give them access. Cordon will restart.`
-                    : gt`Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. Cordon will restart.`}
+                    : gt`Devices connected over your local network will disconnect. Existing tunnels, such as Cordon Connect or Tailscale HTTPS, keep working. Cordon will restart.`}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

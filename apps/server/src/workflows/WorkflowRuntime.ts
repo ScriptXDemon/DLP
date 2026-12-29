@@ -186,7 +186,7 @@ const within = <A>(work: Promise<A>, ms: number): Promise<A | undefined> => {
 
 const evaluate = async (url: string, evaluation: Evaluation): Promise<ReadonlyArray<unknown>> => {
   const api = await import("./api.ts");
-  const { Duration, Effect: effect, Option: option, Schedule, Schema: schema, ...cordon } = api;
+  const { Duration, Effect: effect, Option: option, Schedule, Schema: schema, ...t3 } = api;
   const workflow = ((...input: Parameters<typeof api.workflow>) => {
     const current = evaluating.getStore();
     if (current === undefined || !current.open) {

@@ -167,12 +167,12 @@ export function newestCliReleaseVersion(
 }
 
 const NpmReleaseMigrationManifest = Schema.Struct({
-  t3code: Schema.Struct({ databaseMigration: Schema.Int }),
+  cordon: Schema.Struct({ databaseMigration: Schema.Int }),
 });
 const decodeNpmReleaseMigrationManifest = Schema.decodeUnknownOption(NpmReleaseMigrationManifest);
 
 /** Highest database migration a release's server knows, from its npm `t3` manifest. */
 export function npmReleaseDatabaseMigration(manifest: unknown): number | undefined {
-  return Option.getOrUndefined(decodeNpmReleaseMigrationManifest(manifest))?.t3code
+  return Option.getOrUndefined(decodeNpmReleaseMigrationManifest(manifest))?.cordon
     .databaseMigration;
 }

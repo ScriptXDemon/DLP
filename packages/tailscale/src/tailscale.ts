@@ -986,7 +986,7 @@ export const probeTailscaleHttpsEndpoint = Effect.fn("tailscale.probeTailscaleHt
     const matched = yield* Effect.gen(function* () {
       const response = yield* client.execute(HttpClientRequest.get(url.toString()));
       receivedResponse = true;
-      // Another app or another T3 server can hold the Serve port; only our own descriptor counts.
+      // Another app or another Cordon server can hold the Serve port; only our own descriptor counts.
       const ok = yield* HttpClientResponse.filterStatusOk(response);
       const descriptor = yield* HttpClientResponse.schemaBodyJson(ExecutionEnvironmentDescriptor)(
         ok,

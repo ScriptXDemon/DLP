@@ -4537,7 +4537,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
   );
 
   it.effect(
-    "re-registers T3 MCP each turn, drops instructions on failure, and names servers within limits",
+    "re-registers Cordon MCP each turn, drops instructions on failure, and names servers within limits",
     () =>
       Effect.gen(function* () {
         const mcp = yield* McpProviderSessions.McpProviderSessions;
@@ -4600,7 +4600,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       }),
   );
 
-  it.effect("reconnects T3 MCP that OpenCode left failed before prompting", () =>
+  it.effect("reconnects Cordon MCP that OpenCode left failed before prompting", () =>
     Effect.gen(function* () {
       const mcp = yield* McpProviderSessions.McpProviderSessions;
       yield* Effect.addFinalizer(() => mcp.clear(threadId));
@@ -4637,7 +4637,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     }),
   );
 
-  it.effect("registers T3 MCP where the agent moved its session", () =>
+  it.effect("registers Cordon MCP where the agent moved its session", () =>
     Effect.gen(function* () {
       const mcp = yield* McpProviderSessions.McpProviderSessions;
       yield* Effect.addFinalizer(() => mcp.clear(threadId));
@@ -4671,7 +4671,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     }),
   );
 
-  it.effect("registers T3 MCP where the session moved while the event stream was down", () =>
+  it.effect("registers Cordon MCP where the session moved while the event stream was down", () =>
     Effect.gen(function* () {
       const mcp = yield* McpProviderSessions.McpProviderSessions;
       yield* Effect.addFinalizer(() => mcp.clear(threadId));

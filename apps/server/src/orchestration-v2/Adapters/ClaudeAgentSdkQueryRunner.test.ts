@@ -179,7 +179,7 @@ const resumedMcpQueryInput = {
     tools: [],
     permissionMode: "default",
     mcpServers: {
-      "cordon": {
+      cordon: {
         type: "http",
         url: "http://localhost:3773/mcp",
         headers: { Authorization: "Bearer test-mcp-credential" },
@@ -635,7 +635,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
                     Effect.succeed({
                       command,
                       args,
-                      unit: missingScope ? "t3code-missing.scope" : undefined,
+                      unit: missingScope ? "cordon-missing.scope" : undefined,
                     }),
                 }),
                 ServerSettingsService.layerTest(),
@@ -727,7 +727,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
               Layer.succeed(AgentScope, {
                 ...AgentScope.defaultValue(),
                 wrap: ({ command, args }) =>
-                  Effect.succeed({ command, args, unit: "t3code-claude-test.scope" }),
+                  Effect.succeed({ command, args, unit: "cordon-claude-test.scope" }),
                 stop: (unit) => Deferred.succeed(stopped, unit).pipe(Effect.asVoid),
               }),
             ),
@@ -737,7 +737,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
       yield* Effect.promise(() => leftoverStarted);
       yield* session.close;
       yield* Effect.promise(() => leftoverStopped);
-      assert.strictEqual(yield* Deferred.await(stopped), "t3code-claude-test.scope");
+      assert.strictEqual(yield* Deferred.await(stopped), "cordon-claude-test.scope");
     }),
   );
 
@@ -756,7 +756,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
                 Layer.succeed(AgentScope, {
                   ...AgentScope.defaultValue(),
                   wrap: ({ command, args }) =>
-                    Effect.succeed({ command, args, unit: "t3code-claude.scope" }),
+                    Effect.succeed({ command, args, unit: "cordon-claude.scope" }),
                   stop: (_unit, options) =>
                     Deferred.succeed(stopped, options?.sigkill).pipe(Effect.asVoid),
                 }),

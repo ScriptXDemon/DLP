@@ -71,7 +71,7 @@ describe("createScopeStopper", () => {
           }),
       };
 
-      const exited = createScopeStopper(scope, "t3code-a.scope");
+      const exited = createScopeStopper(scope, "cordon-a.scope");
       const onExit = exited.stop(true);
       exited.beginTeardown();
       const observer = yield* Effect.forkChild(onExit);
@@ -82,7 +82,7 @@ describe("createScopeStopper", () => {
       yield* Fiber.join(closing);
       expect(calls).toEqual([true]);
 
-      const closed = createScopeStopper(scope, "t3code-b.scope");
+      const closed = createScopeStopper(scope, "cordon-b.scope");
       closed.beginTeardown();
       yield* closed.stop(true);
       expect(calls).toEqual([true, false]);

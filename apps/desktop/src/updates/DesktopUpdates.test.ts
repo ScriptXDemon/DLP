@@ -53,7 +53,7 @@ describe("DesktopUpdates", () => {
 
       const listed = yield* linuxState({
         packageType: "deb\n",
-        dpkgFileList: "/usr/share/doc/t3code\n/opt/Cordon/t3code\n",
+        dpkgFileList: "/usr/share/doc/cordon\n/opt/Cordon/cordon\n",
       });
       assert.equal(listed.state.status, "idle");
       assert.isTrue(listed.canInstallUpdates);
@@ -64,7 +64,7 @@ describe("DesktopUpdates", () => {
 
       const repackaged = yield* linuxState({
         packageType: "deb\n",
-        dpkgFileList: "/opt/Cordon (Nightly)/t3code\n",
+        dpkgFileList: "/opt/Cordon (Nightly)/cordon\n",
       });
       assert.equal(repackaged.state.status, "disabled");
       assert.isFalse(repackaged.canInstallUpdates);
@@ -1152,7 +1152,7 @@ describe("DesktopUpdates under a managed policy", () => {
     const harness = makeHarness({
       // Any user can set the mock flag; it must not redirect a managed feed.
       env: { CORDON_DESKTOP_MOCK_UPDATES: "true" },
-      policy: managed({ feedUrl: "https://updates.example.com/t3code" }),
+      policy: managed({ feedUrl: "https://updates.example.com/cordon" }),
     });
 
     return Effect.scoped(
@@ -1161,7 +1161,7 @@ describe("DesktopUpdates under a managed policy", () => {
         yield* updates.configure;
         assert.equal((yield* updates.getState).status, "idle");
         assert.deepEqual(harness.feedUrls(), [
-          { provider: "generic", url: "https://updates.example.com/t3code" },
+          { provider: "generic", url: "https://updates.example.com/cordon" },
         ]);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
@@ -1185,7 +1185,7 @@ describe("DesktopUpdates under a managed policy", () => {
     const harness = makeHarness({
       appVersion: "1.2.3-nightly.20261028.1",
       // A managed app ignores the mock feed, so give it a real one.
-      policy: managed({ allowNightly: false, feedUrl: "https://updates.example.com/t3code" }),
+      policy: managed({ allowNightly: false, feedUrl: "https://updates.example.com/cordon" }),
     });
 
     return Effect.scoped(

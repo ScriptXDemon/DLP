@@ -1,4 +1,4 @@
-// A second T3 server for scenarios that need another machine: its own Cordon home, the replay
+// A second Cordon server for scenarios that need another machine: its own Cordon home, the replay
 // agent, and a pairing token for Settings > Connections > Add environment.
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";

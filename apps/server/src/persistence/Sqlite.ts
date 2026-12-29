@@ -201,7 +201,7 @@ const makeLayerFromPath = <E, R>(
           : {}),
         spanAttributes: {
           "db.name": path.basename(dbPath),
-          "service.name": "t3code-server",
+          "service.name": "cordon-server",
         },
       }),
     ).pipe(

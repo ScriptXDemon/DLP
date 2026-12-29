@@ -114,9 +114,7 @@ function retryDelayMs(failures: number, random: number): number {
 }
 
 const TelemetryEnvConfig = Config.all({
-  ingestHost: Config.String("CORDON_TELEMETRY_HOST").pipe(
-    Config.withDefault("https://ingest.t3.codes"),
-  ),
+  ingestHost: Config.String("CORDON_TELEMETRY_HOST").pipe(Config.withDefault("http://127.0.0.1:1")),
   flushBatchSize: Config.Number("CORDON_TELEMETRY_FLUSH_BATCH_SIZE").pipe(Config.withDefault(20)),
   maxBufferedEvents: Config.Number("CORDON_TELEMETRY_MAX_BUFFERED_EVENTS").pipe(
     Config.withDefault(1_000),

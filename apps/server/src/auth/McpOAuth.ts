@@ -218,7 +218,7 @@ export class McpOAuth extends Context.Service<
       readonly urls: McpOAuthUrls;
       readonly request: AuthMcpAuthorizationRequest;
     }) => Effect.Effect<AuthorizationRequest, McpOAuthPageError | McpOAuthRedirectError>;
-    /** A browser cookie session, or a T3 Connect session from the hosted app, that may approve. */
+    /** A browser cookie session, or a Cordon Connect session from the hosted app, that may approve. */
     readonly approvingSession: (
       request: HttpServerRequest.HttpServerRequest,
       authorization: AuthorizationRequest,
@@ -637,7 +637,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
       ),
     );
     const connectAllowed = ManagedLimits.allowsConnect(yield* ManagedPolicy.ManagedPolicy);
-    // Without T3 Connect the hosted app cannot reach this server; link to the origin the client used.
+    // Without Cordon Connect the hosted app cannot reach this server; link to the origin the client used.
     const threadLinkOrigin = (request: HttpServerRequest.HttpServerRequest) =>
       connectAllowed ? hostedAppUrl : requestUrls(request).issuer;
     return McpHttpServer.McpClientAuthenticator.of({

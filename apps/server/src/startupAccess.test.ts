@@ -225,7 +225,7 @@ describe("headlessServeOutput", () => {
     ).pipe(
       Layer.provide(
         ServerConfig.layerTest(process.cwd(), {
-          prefix: "t3code-startup-access-test-",
+          prefix: "cordon-startup-access-test-",
         }).pipe(Layer.provide(NodeServices.layer)),
       ),
     );

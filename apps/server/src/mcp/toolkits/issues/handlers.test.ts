@@ -73,7 +73,7 @@ const project: OrchestrationProjectShell = {
   defaultModelSelection: null,
   scripts: [],
   repositoryIdentity: {
-    canonicalKey: "github.com/t3tools/t3code",
+    canonicalKey: "github.com/t3tools/cordon",
     locator: {
       source: "git-remote",
       remoteName: "origin",
@@ -91,7 +91,7 @@ const project: OrchestrationProjectShell = {
 const detail: IssueDetail = {
   tracker: GITHUB,
   host: "github.com",
-  scope: "t3tools/t3code",
+  scope: "t3tools/cordon",
   key: "7",
   displayKey: "#7",
   title: "Seven",
@@ -137,14 +137,14 @@ const defaultIssueOverrides: Partial<IssueService.IssueService["Service"]> = {
       projectId,
       tracker: GITHUB,
       host: "github.com",
-      scope: "t3tools/t3code",
+      scope: "t3tools/cordon",
     }),
   resolveUrl: (url) =>
     Effect.succeed({
       projectId: PROJECT_ID,
       tracker: GITHUB,
       host: "github.com",
-      scope: "t3tools/t3code",
+      scope: "t3tools/cordon",
       key: url.split("/").at(-1)!,
       writable: true,
     }),
@@ -490,7 +490,7 @@ describe("issue toolkit handlers", () => {
           projectId: PROJECT_ID,
           tracker: "github",
           host: "github.com",
-          scope: "t3tools/t3code",
+          scope: "t3tools/cordon",
           key: "7",
           url: "https://github.com/T3Tools/T3Code/issues/7",
           alreadyLinked: false,
@@ -502,7 +502,7 @@ describe("issue toolkit handlers", () => {
               projectId: PROJECT_ID,
               tracker: "github",
               host: "github.com",
-              scope: "t3tools/t3code",
+              scope: "t3tools/cordon",
               key: "7",
             },
             url: "https://github.com/T3Tools/T3Code/issues/7",
@@ -555,7 +555,7 @@ describe("issue toolkit handlers", () => {
             {
               tracker: GITHUB,
               host: "github.com",
-              scope: "t3tools/t3code",
+              scope: "t3tools/cordon",
               key: "7",
               projectId: PROJECT_ID,
               url: detail.url,

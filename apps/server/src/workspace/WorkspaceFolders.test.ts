@@ -99,7 +99,7 @@ const gitRepository = Effect.fnUntraced(function* (folder: string) {
 const makeTempDir = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   return yield* fileSystem.realPath(
-    yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3code-workspace-folders-" }),
+    yield* fileSystem.makeTempDirectoryScoped({ prefix: "cordon-workspace-folders-" }),
   );
 });
 
@@ -444,7 +444,7 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
         path.join(checkout, ".git"),
         `gitdir: ${path.relative(checkout, gitDir)}\n`,
       );
-      // A submodule's owning Git project may sit above the selected T3 project.
+      // A submodule's owning Git project may sit above the selected Cordon project.
       const submodule = path.join(workspaceRoot, "submodule");
       yield* fileSystem.makeDirectory(submodule);
       yield* fileSystem.makeDirectory(path.join(tmp, ".git"));

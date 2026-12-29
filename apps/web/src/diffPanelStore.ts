@@ -263,7 +263,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
         }),
     }),
     {
-      name: "t3code:diff-panel-state:v1",
+      name: "cordon:diff-panel-state:v1",
       version: 2,
       storage: diffPanelStorage,
       partialize: (state) => ({

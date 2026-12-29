@@ -91,7 +91,7 @@ export class ServerConfig extends Context.Service<
     /** Set when the host was defaulted to a private-network listener for the service. */
     readonly privateNetworkOnly?: boolean | undefined;
     /**
-     * Nobody asked for loopback, so while T3 Connect is on its devices may also reach this server
+     * Nobody asked for loopback, so while Cordon Connect is on its devices may also reach this server
      * directly on private networks. A host flag or `CORDON_HOST` turns that off.
      */
     readonly loopbackByDefault?: boolean | undefined;
@@ -134,12 +134,12 @@ export const otlpResource = (
   config: Pick<ServerConfig["Service"], "mode" | "otelEnvironment">,
   hostName: string,
 ) => ({
-  serviceName: "t3code-server",
+  serviceName: "cordon-server",
   serviceVersion: packageJson.version,
   attributes: {
     "service.namespace": "cordon",
     "service.runtime": "t3-server",
-    "t3code.server.managed_by": config.mode === "desktop" ? "desktop" : "standalone",
+    "cordon.server.managed_by": config.mode === "desktop" ? "desktop" : "standalone",
     "service.instance.id": processServiceInstanceId(config.otelEnvironment.resourceAttributes),
     ...releaseResourceAttributes(telemetryChannel, config.otelEnvironment.resourceAttributes),
     "host.name": config.otelEnvironment.resourceAttributes["host.name"] || hostName,

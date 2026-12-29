@@ -104,7 +104,7 @@ describe("PullRequestCapabilities", () => {
     };
     const detail = {
       ...LIST_RESULT.entries[0],
-      workspaceRoot: "/workspace/t3code",
+      workspaceRoot: "/workspace/cordon",
       body: "",
       changedFiles: 1,
       mergedAt: null,

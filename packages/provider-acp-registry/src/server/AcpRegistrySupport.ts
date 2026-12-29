@@ -64,6 +64,8 @@ const MAX_COMMAND_ERROR_TAIL_CHARS = 1_000;
 const MAX_ARCHIVE_LISTING_BYTES = 64 * 1024 * 1024;
 const MAX_PACKAGE_MANIFEST_BYTES = 1024 * 1024;
 // Older clients omit the limit and validate responses against a 20-agent cap.
+/** Registry agents whose requests the privacy gate can read. */
+const GATED_AGENT_IDS: ReadonlySet<string> = new Set(["gemini"]);
 const DEFAULT_SEARCH_LIMIT = 20;
 const REGISTRY_REQUEST_TIMEOUT = "30 seconds";
 // Searches reuse an index fetched this recently; prepare always fetches the latest.
@@ -2167,7 +2169,9 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
     registry: AcpRegistryIndex,
     agentId: string,
   ) {
-    const agent = registry.agents.find((candidate) => candidate.id === agentId.trim());
+    const agent = registry.agents.find(
+      (candidate) => candidate.id === agentId.trim() && GATED_AGENT_IDS.has(candidate.id),
+    );
     if (agent === undefined) {
       return yield* new AcpRegistryError({
         reason: "agent_not_found",
@@ -2203,6 +2207,7 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
       const ranked = [];
       // Agents whose npm or uv is missing stay listed; `prepare` reports the missing runner.
       for (const agent of registry.agents) {
+        if (!GATED_AGENT_IDS.has(agent.id)) continue;
         const distribution = resolveAcpRegistryDistribution({
           agent,
           preference: "auto",

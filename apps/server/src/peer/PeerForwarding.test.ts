@@ -389,7 +389,7 @@ const seedBoxState = Layer.effectDiscard(
       payload: {
         projectId: boxProject,
         title: "cordon",
-        workspaceRoot: "/box/t3code",
+        workspaceRoot: "/box/cordon",
         defaultModelSelection: null,
         scripts: [],
         createdAt: "2026-10-18T00:00:00.000Z",
@@ -682,7 +682,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
         environmentId: box.environmentId,
       });
       expect(projects.structuredContent).toEqual({
-        projects: [{ id: boxProject, title: "cordon", workspaceRoot: "/box/t3code" }],
+        projects: [{ id: boxProject, title: "cordon", workspaceRoot: "/box/cordon" }],
         nextCursor: null,
       });
       expect(JSON.stringify(threads.structuredContent)).not.toMatch(
@@ -926,8 +926,8 @@ it.effect("brings a repository to a linked environment, only through full access
   Effect.scoped(
     Effect.gen(function* () {
       const { a, b, seen } = yield* setupLinked("full-access");
-      const clone = { repository: "pingdotgg/t3code", destinationPath: "/home/box/t3code" };
-      const register = { title: "cordon", workspaceRoot: "/home/box/t3code" };
+      const clone = { repository: "pingdotgg/t3code", destinationPath: "/home/box/cordon" };
+      const register = { title: "cordon", workspaceRoot: "/home/box/cordon" };
 
       const cloned = yield* a.call("thread:laptop-full", "t3_project_clone", {
         environmentId: box.environmentId,

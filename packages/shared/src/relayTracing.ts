@@ -42,7 +42,7 @@ class LocalTracer extends Context.Reference("@t3tools/shared/relayTracing/LocalT
   defaultValue: () => Option.none<Tracer.Tracer>(),
 }) {}
 
-/** Export only T3 Connect spans; wrap local work with {@link withLocalTracing}. */
+/** Export only Cordon Connect spans; wrap local work with {@link withLocalTracing}. */
 export const withRelayClientTracing = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
@@ -157,7 +157,7 @@ export function nonInterferingTracer(
           if (safeEnd < startTime || safeEnd > finished) {
             safeEnd = finished < startTime ? startTime : finished;
           }
-          if (shift !== 0n || safeEnd !== endTime) attribute("t3code.timestamp_corrected", true);
+          if (shift !== 0n || safeEnd !== endTime) attribute("cordon.timestamp_corrected", true);
           end(safeEnd, traceSafeExit(exit));
         } catch {}
       };
@@ -263,8 +263,8 @@ export function layer(
         "service.namespace": "cordon",
         "service.instance.id": resource.serviceInstanceId,
         "service.runtime": resource.runtime,
-        "t3code.component": resource.component ?? "relay-client",
-        "t3code.client.surface": resource.client,
+        "cordon.component": resource.component ?? "relay-client",
+        "cordon.client.surface": resource.client,
         ...resource.attributes,
       },
     },

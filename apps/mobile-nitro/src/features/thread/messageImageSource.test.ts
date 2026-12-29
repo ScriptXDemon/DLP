@@ -13,7 +13,7 @@ const baseContext = {
 
 describe("resolveMessageMedia", () => {
   it("resolves absolute host paths outside the workspace, even when workspaceRoot is null", () => {
-    const path = "/Users/julius/.t3/userdata/scratch/before.png";
+    const path = "/Users/julius/.cordon/userdata/scratch/before.png";
     expect(
       resolveMessageMedia(path, "Before screenshot", { ...baseContext, workspaceRoot: null }),
     ).toEqual({
@@ -167,7 +167,7 @@ describe("resolveMessageMedia", () => {
       audio: { name: "clip.wav", source: { uri: "https://example.com/clip.wav" } },
     });
     // A saved Codex Sound clip: a thread attachment the message embeds by its host path.
-    const clip = "/Users/julius/.t3/attachments/thread-1/impact.wav";
+    const clip = "/Users/julius/.cordon/attachments/thread-1/impact.wav";
     expect(resolveMessageMedia(clip, "Impact", baseContext)).toEqual({
       kind: "file-link",
       href: clip,

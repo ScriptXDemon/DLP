@@ -376,6 +376,8 @@ export function resolveTelemetryStatus(input: {
   if (input.deniedByPolicy !== undefined) {
     return locked("off", input.deniedByPolicy.trim(), "managed_policy");
   }
+  // There is no Cordon ingest service, so usage reports stay off unless a host is set.
+  if (read("CORDON_TELEMETRY_HOST") === "") return locked("off", "CORDON_TELEMETRY_HOST");
   if (CORDON_TRUE.includes(read("DO_NOT_TRACK"))) return locked("off", "DO_NOT_TRACK");
   const enabled = read("CORDON_TELEMETRY_ENABLED");
   if (CORDON_FALSE.includes(enabled)) return locked("off", "CORDON_TELEMETRY_ENABLED");

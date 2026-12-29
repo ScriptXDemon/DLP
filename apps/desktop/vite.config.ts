@@ -37,7 +37,7 @@ const publicConfigDefine = {
 
 // vp pack uses Rolldown directly, without Vite's ?raw loader.
 const rawAssets: Rolldown.Plugin = {
-  name: "t3code:raw-assets",
+  name: "cordon:raw-assets",
   async load(id) {
     if (!id.endsWith("?raw")) return null;
     const file = id.slice(0, -4);
@@ -54,7 +54,7 @@ const PAGE_WORLD_MODULE = /[\\/]src[\\/]preview[\\/]PageWorld\.ts$/;
  * that text is complete on its own.
  */
 const pageWorldFunction = (): Rolldown.Plugin => ({
-  name: "t3code:preview-page-world",
+  name: "cordon:preview-page-world",
   async load(id) {
     if (!PAGE_WORLD_MODULE.test(id)) return null;
     const bundle = await Rolldown.rolldown({ input: id, platform: "browser" });

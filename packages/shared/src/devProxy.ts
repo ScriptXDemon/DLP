@@ -1,9 +1,9 @@
 /** Vite's proxy and the server's dev 404 handler must share prefixes to avoid index.html responses or redirect loops. */
 export const DEV_PROXIED_PATH_PREFIXES = ["/api", "/oauth", "/.well-known", "/ws", "/mcp"] as const;
 
-export const DESKTOP_FRONTEND_HEADER = "x-t3code-desktop-frontend";
-export const DESKTOP_FRONTEND_KEY = "x-t3code-frontend-key";
-export const DESKTOP_FRONTEND_PROOF = "x-t3code-frontend-proof";
+export const DESKTOP_FRONTEND_HEADER = "x-cordon-desktop-frontend";
+export const DESKTOP_FRONTEND_KEY = "x-cordon-frontend-key";
+export const DESKTOP_FRONTEND_PROOF = "x-cordon-frontend-proof";
 export const DESKTOP_FRONTEND_WATCH_PATH = "/@t3code/desktop-frontend";
 // Desktop treats a silent watch connection as gone after three missed heartbeats.
 export const DESKTOP_FRONTEND_HEARTBEAT_MS = 15_000;
@@ -40,6 +40,6 @@ export function frontendProof(
   digest?: string,
 ) {
   return new TextEncoder().encode(
-    JSON.stringify(["t3code-frontend-v1", challenge, instance, url, status, type, digest]),
+    JSON.stringify(["cordon-frontend-v1", challenge, instance, url, status, type, digest]),
   );
 }

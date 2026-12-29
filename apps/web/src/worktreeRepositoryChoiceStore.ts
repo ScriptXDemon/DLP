@@ -43,7 +43,7 @@ const useWorktreeRepositoryChoiceStore = create<WorktreeRepositoryChoiceStore>()
       },
     }),
     {
-      name: "t3code:worktree-repository-choices:v1",
+      name: "cordon:worktree-repository-choices:v1",
       storage: choiceStorage,
       partialize: ({ chosenByProject, baseBranchByProject }) => ({
         chosenByProject,

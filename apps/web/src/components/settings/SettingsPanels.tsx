@@ -531,7 +531,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ? [gt`Only when a thread needs you`]
       : []),
     ...(isElectron && !settings.hostRequestNotificationsEnabled
-      ? [gt`T3 Connect join requests`]
+      ? [gt`Cordon Connect join requests`]
       : []),
     ...(settings.inAppNotificationsEnabled !== DEFAULT_UNIFIED_SETTINGS.inAppNotificationsEnabled
       ? [gt`In-app notifications`]
@@ -938,7 +938,7 @@ export function GeneralSettingsPanel() {
                 onCheckedChange={(checked) =>
                   updateSettings({ hostRequestNotificationsEnabled: checked })
                 }
-                aria-label={gt`T3 Connect join requests`}
+                aria-label={gt`Cordon Connect join requests`}
               />
             }
           />
@@ -2587,9 +2587,9 @@ const AGENT_FEEDBACK_MODE_LABELS: Record<AgentFeedbackMode, string> = {
   auto: msg("Automatic"),
 };
 const AGENT_FEEDBACK_MODE_DESCRIPTIONS: Record<AgentFeedbackMode, string> = {
-  off: msg("Agents send no feedback to the T3 team."),
+  off: msg("Agents send no feedback to the Cordon team."),
   "on-request": msg(
-    "When you ask, agents show you a short report about Cordon and send it to the T3 team if you approve.",
+    "When you ask, agents show you a short report about Cordon and send it to the Cordon team if you approve.",
   ),
   auto: msg(
     "Agents also report Cordon problems they hit on their own, such as a T3 tool that failed.",

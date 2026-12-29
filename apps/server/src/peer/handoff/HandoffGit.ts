@@ -78,7 +78,7 @@ export interface HandoffExtra {
 }
 
 /** Branches a move makes there for work that came from a subagent's own checkout. */
-export const MOVED_BRANCH_PREFIX = "t3code/moved/";
+export const MOVED_BRANCH_PREFIX = "cordon/moved/";
 
 /** `cwd` has no commit to hand off. */
 export class HandoffNotARepositoryError extends Schema.TaggedError<HandoffNotARepositoryError>()(
@@ -207,9 +207,9 @@ export class HandoffGit extends Context.Service<
 
 const IDENTITY = {
   GIT_AUTHOR_NAME: "Cordon",
-  GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
+  GIT_AUTHOR_EMAIL: "cordon@localhost",
   GIT_COMMITTER_NAME: "Cordon",
-  GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
+  GIT_COMMITTER_EMAIL: "cordon@localhost",
 };
 
 interface SubmoduleDeclaration {
@@ -360,7 +360,7 @@ const withGitConfigs = (
   return env;
 };
 
-const handoffRef = (handoffId: string, name: string) => `refs/t3code/handoff/${handoffId}/${name}`;
+const handoffRef = (handoffId: string, name: string) => `refs/cordon/handoff/${handoffId}/${name}`;
 
 /**
  * The checkout holds what another machine sent, and a repository can keep its hooks in the

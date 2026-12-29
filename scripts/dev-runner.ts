@@ -394,7 +394,7 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
     delete output.CORDON_DEV_AUTH_TOKEN;
   }
 
-  // Agent shells inherit the parent T3 server's bind settings; only --host widens the dev server.
+  // Agent shells inherit the parent Cordon server's bind settings; only --host widens the dev server.
   delete output.CORDON_LAN;
   if (!isDesktopMode && host !== undefined) {
     output.CORDON_HOST = host;
@@ -681,7 +681,12 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
         );
       }
     }
-    const source = path.join(yield* HostProcess.HomeDirectory, ".cordon", "userdata", "statev2.sqlite");
+    const source = path.join(
+      yield* HostProcess.HomeDirectory,
+      ".cordon",
+      "userdata",
+      "statev2.sqlite",
+    );
     // A V1 state.sqlite counts as data too: the server imports it only while
     // statev2.sqlite is missing, so seeding would hide it.
     if (
@@ -1040,7 +1045,7 @@ const devRunnerCli = Command.make("dev-runner", {
   ),
   host: Flag.String("host").pipe(
     Flag.withDescription(
-      "Server host/interface override (forwards to CORDON_HOST). Ambient CORDON_HOST is ignored: agent shells inherit it from the T3 server that spawned them.",
+      "Server host/interface override (forwards to CORDON_HOST). Ambient CORDON_HOST is ignored: agent shells inherit it from the Cordon server that spawned them.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),
@@ -1048,7 +1053,7 @@ const devRunnerCli = Command.make("dev-runner", {
   port: Flag.Int("port").pipe(
     Flag.withSchema(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65535 }))),
     Flag.withDescription(
-      "Server port override (forwards to CORDON_PORT). Ambient CORDON_PORT is ignored: agent shells inherit it from the T3 server that spawned them.",
+      "Server port override (forwards to CORDON_PORT). Ambient CORDON_PORT is ignored: agent shells inherit it from the Cordon server that spawned them.",
     ),
     Flag.optional,
     Flag.map(Option.getOrUndefined),

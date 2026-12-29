@@ -25,7 +25,7 @@ class ClipboardUnfocusedError extends Schema.TaggedError<ClipboardUnfocusedError
 
 type ClipboardFormats = ConstructorParameters<typeof Electron.ClipboardItem>[0];
 
-const OWN_COPY_FORMAT = 'electron application/osclipboard;format="application/x-t3code-copy"';
+const OWN_COPY_FORMAT = 'electron application/osclipboard;format="application/x-cordon-copy"';
 
 export const windowFocused = Effect.callback<void>((resume) => {
   if (Electron.BrowserWindow.getFocusedWindow()) return resume(Effect.void);

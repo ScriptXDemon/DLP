@@ -1259,7 +1259,7 @@ function acpMcpProcessEnvironment(
 ): NodeJS.ProcessEnv {
   return {
     // The thread id every process the agent starts inherits, so a tool run
-    // from its shell can find its T3 thread. Claude and Codex sessions set
+    // from its shell can find its Cordon thread. Claude and Codex sessions set
     // the same variable (PortScanner.AGENT_THREAD_ENV; a string literal here
     // because this package cannot reach apps/server).
     CORDON_THREAD_ID: session.threadId,
@@ -2123,7 +2123,7 @@ interface ActiveAcpTurn {
   contextUsage: ThreadTokenUsageSnapshot | null;
   nativeMetadata: OrchestrationV2ProviderThreadNativeMetadata | null;
   readonly tools: Map<string, AcpToolCallState>;
-  /** Confirmed T3 MCP tool outputs keyed by `${toolCallId}\0${tool}\0${inputHash}`. */
+  /** Confirmed Cordon MCP tool outputs keyed by `${toolCallId}\0${tool}\0${inputHash}`. */
   readonly claimedToolResults: Map<string, unknown>;
   /** Image characters recovered into `claimedToolResults` this turn. */
   recoveredImageChars: number;

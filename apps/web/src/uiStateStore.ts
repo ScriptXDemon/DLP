@@ -5,16 +5,16 @@ import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
 
-export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
-const TAB_PROJECT_SCOPE_KEY = "t3code:sidebar-project-scope:v1";
+export const PERSISTED_STATE_KEY = "cordon:ui-state:v1";
+const TAB_PROJECT_SCOPE_KEY = "cordon:sidebar-project-scope:v1";
 const isEnvironmentId = Schema.is(EnvironmentId);
 const LEGACY_PERSISTED_STATE_KEYS = [
-  "t3code:renderer-state:v8",
-  "t3code:renderer-state:v7",
-  "t3code:renderer-state:v6",
-  "t3code:renderer-state:v5",
-  "t3code:renderer-state:v4",
-  "t3code:renderer-state:v3",
+  "cordon:renderer-state:v8",
+  "cordon:renderer-state:v7",
+  "cordon:renderer-state:v6",
+  "cordon:renderer-state:v5",
+  "cordon:renderer-state:v4",
+  "cordon:renderer-state:v3",
   "codething:renderer-state:v4",
   "codething:renderer-state:v3",
   "codething:renderer-state:v2",

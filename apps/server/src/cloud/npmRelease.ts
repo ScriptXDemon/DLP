@@ -19,7 +19,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ProcessRunner from "../processRunner.ts";
 
 const Version = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/));
-const Manifest = Schema.Struct({ version: Version, t3code: Schema.optionalKey(Schema.Unknown) });
+const Manifest = Schema.Struct({ version: Version, cordon: Schema.optionalKey(Schema.Unknown) });
 // npm prints a bare version string when the release has no `cordon` field.
 const decodeManifest = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Union([Manifest, Schema.Tuple([Manifest]), Version])),

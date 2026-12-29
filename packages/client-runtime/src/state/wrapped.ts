@@ -95,7 +95,7 @@ export function deduplicateWrappedEnvironments<
   return Array.from(byLabel.values()).sort(byShortLabel);
 }
 
-/** The account's T3 Connect machines this device can still add: one per name, none already reachable. */
+/** The account's Cordon Connect machines this device can still add: one per name, none already reachable. */
 export function connectableWrappedEnvironments(
   saved: readonly EnvironmentWrappedStatus[],
   discovered: Iterable<{ readonly environment: RelayClientEnvironmentRecord }>,

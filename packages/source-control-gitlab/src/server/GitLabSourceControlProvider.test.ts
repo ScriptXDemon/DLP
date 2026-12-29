@@ -209,7 +209,7 @@ it.effect.each(["read", "decode"] as const)(
 );
 
 it.effect.each([
-  { headSelector: "octocat:feature/fix", source: undefined, sourceProject: "octocat/t3code" },
+  { headSelector: "octocat:feature/fix", source: undefined, sourceProject: "octocat/cordon" },
 ])("creates a fork MR from $sourceProject into the current project", (testCase) =>
   Effect.gen(function* () {
     const requests: ReadonlyArray<string>[] = [];
@@ -241,7 +241,7 @@ it.effect.each([
             processOutput(
               JSON.stringify({
                 iid: 42,
-                web_url: "https://gitlab.com/team/t3code/-/merge_requests/42",
+                web_url: "https://gitlab.com/team/cordon/-/merge_requests/42",
                 target_branch: "main",
                 source_branch: "feature/fix",
                 title: "Fix remote flow",
@@ -275,7 +275,7 @@ it.effect.each([
     });
     assert.deepInclude(created, {
       number: 42,
-      url: "https://gitlab.com/team/t3code/-/merge_requests/42",
+      url: "https://gitlab.com/team/cordon/-/merge_requests/42",
       baseRefName: "main",
       headRefName: "feature/fix",
       title: "Fix remote flow",

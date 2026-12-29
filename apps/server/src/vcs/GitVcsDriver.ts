@@ -1584,9 +1584,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
 
   const checkpointIdentity: NodeJS.ProcessEnv = {
     GIT_AUTHOR_NAME: "Cordon",
-    GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
+    GIT_AUTHOR_EMAIL: "cordon@localhost",
     GIT_COMMITTER_NAME: "Cordon",
-    GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
+    GIT_COMMITTER_EMAIL: "cordon@localhost",
   };
 
   const captureIndexes = CheckpointCaptureIndex.make(execute, fileSystem, path);
@@ -2145,9 +2145,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           ? quotedObjects
           : `"${quotedObjects}"`,
         GIT_AUTHOR_NAME: "Cordon",
-        GIT_AUTHOR_EMAIL: "t3code@users.noreply.github.com",
+        GIT_AUTHOR_EMAIL: "cordon@localhost",
         GIT_COMMITTER_NAME: "Cordon",
-        GIT_COMMITTER_EMAIL: "t3code@users.noreply.github.com",
+        GIT_COMMITTER_EMAIL: "cordon@localhost",
         // Any command on the scratch index can run the clean filter, not just add.
         ...VcsProcess.gitConfigEnv(hostEnv, "lfs.storage", privateLfs, hostPlatform),
       };

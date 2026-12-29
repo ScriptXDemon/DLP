@@ -268,16 +268,16 @@ describe("DesktopLifecycle", () => {
         return yield* Deferred.await(relaunched);
       }).pipe(
         Effect.provide(layer),
-        Effect.provideService(HostProcess.ExecutablePath, "/opt/Cordon/t3code"),
+        Effect.provideService(HostProcess.ExecutablePath, "/opt/Cordon/cordon"),
         Effect.provideService(HostProcess.Arguments, [
-          "/opt/Cordon/t3code",
+          "/opt/Cordon/cordon",
           "--no-sandbox",
-          "T3CODE://pair?token=spent",
+          "CORDON://pair?token=spent",
           "cordon://new?prompt=hello",
         ]),
       );
 
-      assert.deepEqual(options, { execPath: "/opt/Cordon/t3code", args: ["--no-sandbox"] });
+      assert.deepEqual(options, { execPath: "/opt/Cordon/cordon", args: ["--no-sandbox"] });
     }),
   );
 

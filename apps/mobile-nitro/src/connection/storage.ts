@@ -38,7 +38,7 @@ import { randomUUID, t3Platform } from "../platform/native.ts";
 import { markStartupPhase } from "../platform/startupTrace.ts";
 import { nitroThreadTriageOutboxStore } from "../state/threadTriageOutboxStore.ts";
 
-const CONNECTION_CATALOG_KEY = "t3code.connection-catalog.v1";
+const CONNECTION_CATALOG_KEY = "cordon.connection-catalog.v1";
 
 // Re-pairing and relay sign-out both erase removal records. Bind queued chats to one
 // registration instead, keeping its id through route changes but not removal.
@@ -169,7 +169,7 @@ export const layer = Layer.effectContext(
             .update((document) => {
               const { environmentId } = registration.target;
               const next = registerConnectionInCatalog(document, registration, routes);
-              // One dropped with T3 Connect keeps its pairing, and the chats queued under it.
+              // One dropped with Cordon Connect keeps its pairing, and the chats queued under it.
               if (
                 document.targets.some((target) => target.environmentId === environmentId) ||
                 document.unlistedEnvironmentIds?.includes(environmentId)

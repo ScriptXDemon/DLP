@@ -942,7 +942,7 @@ const SETTINGS_ROWS = [
   },
   {
     id: "host-request-notifications",
-    title: msg("T3 Connect join requests"),
+    title: msg("Cordon Connect join requests"),
     to: "/settings/general",
     desktopOnly: true,
     searchTerms: [msg("Add machine")],
@@ -1729,7 +1729,7 @@ const SETTINGS_ROWS = [
   {
     id: "t3-connect",
     localEnvironmentOnly: true,
-    title: msg("T3 Connect"),
+    title: msg("Cordon Connect"),
     to: "/settings/access",
     targetId: "access-settings",
     searchTerms: [msg("managed tunnel cloud other devices remote tunnels limit t3 chat")],

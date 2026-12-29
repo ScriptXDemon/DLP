@@ -53,7 +53,7 @@ const followSavedTier = Effect.fn("RelayTracing.followSavedTier")(function* (
 const readSavedTier = (set: (tier: TelemetryTier) => void) =>
   Effect.map(ServerSettings.readServerSettingsFromDisk, (saved) => set(saved.telemetryTier));
 
-/** Relay traces leave the machine for T3 Connect, so a policy or the `off` tier stops them. */
+/** Relay traces leave the machine for Cordon Connect, so a policy or the `off` tier stops them. */
 export const relayLayer = <E, R>(
   resource: Omit<RelayTracing.RelayClientTracingResource, "serviceInstanceId">,
   savedTier: (set: (tier: TelemetryTier) => void) => Effect.Effect<void, E, R>,
@@ -83,7 +83,7 @@ export const relayLayer = <E, R>(
 
 export const layerHeadlessRelayClient = relayLayer(
   {
-    serviceName: "t3code-server",
+    serviceName: "cordon-server",
     runtime: "node",
     attributes: nodeProcessRuntimeAttributes(),
     client: "headless-cli",
@@ -93,7 +93,7 @@ export const layerHeadlessRelayClient = relayLayer(
 
 export const layerServerRelayBroker = relayLayer(
   {
-    serviceName: "t3code-server",
+    serviceName: "cordon-server",
     runtime: "node",
     attributes: nodeProcessRuntimeAttributes(),
     client: "environment-server",

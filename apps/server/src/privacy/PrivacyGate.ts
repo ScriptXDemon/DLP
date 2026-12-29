@@ -15,8 +15,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
 import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
+import * as NodeTls from "node:tls";
 
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -57,6 +59,24 @@ function pointAgentsAt(proxyPort: number, caPath?: string) {
   if (caPath !== undefined) for (const key of CA_KEYS) process.env[key] = caPath;
 }
 
+/** The server also calls AI services itself, for titles, commit messages and speech. */
+function pointServerAt({ proxyPort, apiPort, caPath }: typeof Ready.Type) {
+  const certificates = NodeFS.readFileSync(caPath, "utf8").match(
+    /-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g,
+  );
+  NodeTls.setDefaultCACertificates(certificates ?? []);
+  const proxy = `http://127.0.0.1:${proxyPort}`;
+  // Newer than the installed Node types.
+  const { setGlobalProxyFromEnv } = NodeHttp as typeof NodeHttp & {
+    readonly setGlobalProxyFromEnv: (env: Readonly<Record<string, string>>) => () => void;
+  };
+  setGlobalProxyFromEnv({
+    HTTP_PROXY: proxy,
+    HTTPS_PROXY: proxy,
+    NO_PROXY: `127.0.0.1:${apiPort}`,
+  });
+}
+
 function binaryPath(config: ServerConfig.ServerConfig["Service"]): string | undefined {
   const name = process.platform === "win32" ? "cordon-gate.exe" : "cordon-gate";
   return [
@@ -84,8 +104,10 @@ function launch(binary: string, dataDir: string): Promise<void> {
     child.once("error", stopped);
     child.once("exit", stopped);
     NodeReadline.createInterface({ input: child.stdout }).once("line", (line) => {
-      gate = decodeReady(line);
-      pointAgentsAt(gate.proxyPort, gate.caPath);
+      const ready = decodeReady(line);
+      pointAgentsAt(ready.proxyPort, ready.caPath);
+      pointServerAt(ready);
+      gate = ready;
       resolve();
     });
   });

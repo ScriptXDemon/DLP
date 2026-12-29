@@ -9,7 +9,7 @@ describe("GitHub change request URLs", () => {
   it("reads a pull request on any host, lower-casing host and repository", () => {
     expect(parse("https://github.com/T3Tools/T3Code/pull/123/files?w=1#diff")).toEqual({
       host: "github.com",
-      repository: "t3tools/t3code",
+      repository: "t3tools/cordon",
       number: 123,
       repositoryUrl: "https://github.com/T3Tools/T3Code",
     });
@@ -74,14 +74,14 @@ describe("GitHub commit URLs", () => {
 
   it("reads pull request changes commit URLs and rejects ranges or files paths", () => {
     const sha = "0123456789abcdef0123456789abcdef01234567";
-    expect(parseCommit(`https://github.com/t3tools/t3code/pull/42/changes/${sha}`)).toEqual({
+    expect(parseCommit(`https://github.com/t3tools/cordon/pull/42/changes/${sha}`)).toEqual({
       host: "github.com",
-      repository: "t3tools/t3code",
+      repository: "t3tools/cordon",
       sha,
     });
     for (const url of [
-      `https://github.com/t3tools/t3code/pull/42/changes/${sha}..${sha}`,
-      `https://github.com/t3tools/t3code/pull/42/files/${sha}`,
+      `https://github.com/t3tools/cordon/pull/42/changes/${sha}..${sha}`,
+      `https://github.com/t3tools/cordon/pull/42/files/${sha}`,
     ]) {
       expect(parseCommit(url), url).toBeNull();
     }

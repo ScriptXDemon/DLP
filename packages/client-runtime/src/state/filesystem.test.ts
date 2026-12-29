@@ -104,7 +104,7 @@ describe("filesystem browse model", () => {
     });
     expect(getFilesystemBrowseTabCompletion([], "x")).toBeNull();
     // The list also shows substring and fuzzy matches; Tab completes only the typed name.
-    expect(getFilesystemBrowseTabCompletion([entry("cordon"), entry("my-t3code")], "t3")).toEqual({
+    expect(getFilesystemBrowseTabCompletion([entry("cordon"), entry("my-cordon")], "t3")).toEqual({
       name: "cordon",
       isComplete: true,
     });
@@ -201,17 +201,19 @@ describe("browse navigation", () => {
 });
 
 describe("browse entry filtering", () => {
-  const entries = ["my-t3code", "cordon", "cotton", "T3Code-old", ".cordon", "docs"].map((name) => ({
-    name,
-    fullPath: `~/code/${name}`,
-  }));
+  const entries = ["my-cordon", "cordon", "cotton", "T3Code-old", ".cordon", "docs"].map(
+    (name) => ({
+      name,
+      fullPath: `~/code/${name}`,
+    }),
+  );
   const names = (query: string) =>
     filterFilesystemBrowseEntries(entries, query).visibleEntries.map((entry) => entry.name);
 
   it("matches substrings and subsequences, best match first", () => {
-    expect(names("code")).toEqual(["cordon", "T3Code-old", "my-t3code"]);
-    expect(names("t3c")).toEqual(["cordon", "T3Code-old", "my-t3code"]);
-    expect(names("tcd")).toEqual(["cordon", "T3Code-old", "my-t3code"]);
+    expect(names("code")).toEqual(["cordon", "T3Code-old", "my-cordon"]);
+    expect(names("t3c")).toEqual(["cordon", "T3Code-old", "my-cordon"]);
+    expect(names("tcd")).toEqual(["cordon", "T3Code-old", "my-cordon"]);
     expect(names("xyz")).toEqual([]);
   });
 

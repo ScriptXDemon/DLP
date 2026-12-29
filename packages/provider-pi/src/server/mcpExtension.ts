@@ -623,7 +623,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     )
       return false;
     // A user extension may own the same name. Only our registered HTTP bridge
-    // may inherit the canonical T3 server's read-only annotation.
+    // may inherit the canonical Cordon server's read-only annotation.
     return pi
       .getAllTools()
       .some(

@@ -118,7 +118,7 @@ export function connectionRouteStatus(
     readonly active: ConnectionRoute | null;
     readonly refusedRouteIds: ReadonlyArray<string>;
     readonly failure: SupervisorConnectionState["lastFailure"];
-    /** T3 Connect's own word on the machine's tunnel. */
+    /** Cordon Connect's own word on the machine's tunnel. */
     readonly relayOffline: boolean;
   },
   resolve: M = mSource,

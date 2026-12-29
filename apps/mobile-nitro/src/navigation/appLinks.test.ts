@@ -4,23 +4,23 @@ import { parseAppLink } from "./appLinks.ts";
 import { notificationLinkFromBody, threadDeepLinkOnScreen } from "./notificationLinks.ts";
 
 describe("parseAppLink", () => {
-  it("maps apps/mobile paths across t3nitro, t3code, and https://app.t3.codes", () => {
+  it("maps apps/mobile paths across t3nitro, cordon, and https://app.t3.codes", () => {
     expect(parseAppLink("t3nitro://threads/env%201/thread-1")).toEqual({
       kind: "thread",
       environmentId: "env 1",
       threadId: "thread-1",
     });
-    expect(parseAppLink("t3code://threads/env-1/thread-2")).toEqual({
+    expect(parseAppLink("cordon://threads/env-1/thread-2")).toEqual({
       kind: "thread",
       environmentId: "env-1",
       threadId: "thread-2",
     });
-    expect(parseAppLink("t3code-dev://threads/env-1/thread-2")).toEqual({
+    expect(parseAppLink("cordon-dev://threads/env-1/thread-2")).toEqual({
       kind: "thread",
       environmentId: "env-1",
       threadId: "thread-2",
     });
-    expect(parseAppLink("t3code-preview://threads/env-1/thread-2")).toEqual({
+    expect(parseAppLink("cordon-preview://threads/env-1/thread-2")).toEqual({
       kind: "thread",
       environmentId: "env-1",
       threadId: "thread-2",
@@ -64,11 +64,11 @@ describe("parseAppLink", () => {
       kind: "settings",
       screen: { name: "NavigationTabs" },
     });
-    expect(parseAppLink("t3code://settings/navigation-tabs")).toEqual({
+    expect(parseAppLink("cordon://settings/navigation-tabs")).toEqual({
       kind: "settings",
       screen: { name: "NavigationTabs" },
     });
-    expect(parseAppLink("t3code://settings/organization")).toEqual({
+    expect(parseAppLink("cordon://settings/organization")).toEqual({
       kind: "settings",
       screen: { name: "General" },
     });
@@ -89,7 +89,7 @@ describe("parseAppLink", () => {
       environmentId: "env-1",
       threadId: "thread-1",
     });
-    expect(parseAppLink("t3code://threads/env-1/thread-1/files/src/app%20main.ts")).toEqual({
+    expect(parseAppLink("cordon://threads/env-1/thread-1/files/src/app%20main.ts")).toEqual({
       kind: "thread-file",
       environmentId: "env-1",
       threadId: "thread-1",
@@ -120,7 +120,7 @@ describe("parseAppLink", () => {
     });
     expect(
       parseAppLink(
-        "t3code://threads/env-1/thread-1/apps/item-7?conversationThreadId=child-1&revision=r2&title=Linear",
+        "cordon://threads/env-1/thread-1/apps/item-7?conversationThreadId=child-1&revision=r2&title=Linear",
       ),
     ).toEqual({
       kind: "thread-mcp-app",
@@ -131,7 +131,7 @@ describe("parseAppLink", () => {
       revision: "r2",
       title: "Linear",
     });
-    expect(parseAppLink("t3code://threads/env-1/thread-1/devices")).toEqual({
+    expect(parseAppLink("cordon://threads/env-1/thread-1/devices")).toEqual({
       kind: "thread-device",
       environmentId: "env-1",
       threadId: "thread-1",
@@ -147,11 +147,11 @@ describe("parseAppLink", () => {
       kind: "settings",
       screen: { name: "Diagnostics" },
     });
-    expect(parseAppLink("t3code://settings/scheduled-tasks/new")).toEqual({
+    expect(parseAppLink("cordon://settings/scheduled-tasks/new")).toEqual({
       kind: "settings",
       screen: { name: "ScheduledTaskNew" },
     });
-    expect(parseAppLink("t3code://settings/scheduled-tasks/new?environmentId=env-2")).toEqual({
+    expect(parseAppLink("cordon://settings/scheduled-tasks/new?environmentId=env-2")).toEqual({
       kind: "settings",
       screen: { name: "ScheduledTaskNew", environmentId: "env-2" },
     });
@@ -164,9 +164,9 @@ describe("parseAppLink", () => {
       ),
     ).toEqual({
       kind: "new-chat",
-      promptSearch: "prompt=Fix+the+bug&repo=pingdotgg%2Ft3code&provider=codex&model=gpt-5",
+      promptSearch: "prompt=Fix+the+bug&repo=pingdotgg%2Fcordon&provider=codex&model=gpt-5",
     });
-    expect(parseAppLink("t3code://threads/env-1/thread-1?prompt=Follow+up")).toEqual({
+    expect(parseAppLink("cordon://threads/env-1/thread-1?prompt=Follow+up")).toEqual({
       kind: "thread",
       environmentId: "env-1",
       threadId: "thread-1",
@@ -200,19 +200,19 @@ describe("parseAppLink", () => {
 
   it("ignores unknown hosts, launcher URLs, and invalid paths", () => {
     expect(parseAppLink("https://example.com/threads/env/thread")).toBeNull();
-    expect(parseAppLink("t3code://expo-development-client/?url=http://localhost:8081")).toBeNull();
+    expect(parseAppLink("cordon://expo-development-client/?url=http://localhost:8081")).toBeNull();
     expect(parseAppLink("t3nitro://unknown/env/run")).toBeNull();
     expect(parseAppLink("t3nitro://workflows/env")).toBeNull();
     expect(parseAppLink("t3nitro://pull-requests/env/proj/repo/abc")).toBeNull();
-    expect(parseAppLink("t3code://settings/constructor")).toBeNull();
-    expect(parseAppLink("t3code://settings/voice/advanced/extra")).toBeNull();
-    expect(parseAppLink("t3code://settings/voice/other")).toBeNull();
-    expect(parseAppLink("t3code://new/other")).toBeNull();
-    expect(parseAppLink("t3code://new/project/extra")).toBeNull();
+    expect(parseAppLink("cordon://settings/constructor")).toBeNull();
+    expect(parseAppLink("cordon://settings/voice/advanced/extra")).toBeNull();
+    expect(parseAppLink("cordon://settings/voice/other")).toBeNull();
+    expect(parseAppLink("cordon://new/other")).toBeNull();
+    expect(parseAppLink("cordon://new/project/extra")).toBeNull();
   });
 
   it("maps classic thread-preferences, voice/advanced, and new/project links", () => {
-    expect(parseAppLink("t3code://settings/thread-preferences")).toEqual({
+    expect(parseAppLink("cordon://settings/thread-preferences")).toEqual({
       kind: "settings",
       screen: { name: "ServerSettings", page: "threads" },
     });
@@ -220,7 +220,7 @@ describe("parseAppLink", () => {
       kind: "settings",
       screen: { name: "VoiceAdvanced" },
     });
-    expect(parseAppLink("t3code://new/project")).toEqual({ kind: "new-chat" });
+    expect(parseAppLink("cordon://new/project")).toEqual({ kind: "new-chat" });
     expect(parseAppLink("https://app.t3.codes/new/project?prompt=Start+app")).toEqual({
       kind: "new-chat",
       promptSearch: "prompt=Start+app",

@@ -73,8 +73,8 @@ export function RelayClientInstallDialog() {
           </DialogTitle>
           <DialogDescription>
             {isInstalling
-              ? gt`Cordon is preparing this environment for secure access through T3 Connect.`
-              : gt`Cordon needs the relay client to make this environment available through T3 Connect.`}
+              ? gt`Cordon is preparing this environment for secure access through Cordon Connect.`
+              : gt`Cordon needs the relay client to make this environment available through Cordon Connect.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel scrollFade={false}>

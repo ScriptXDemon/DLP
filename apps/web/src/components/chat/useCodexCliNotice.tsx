@@ -17,7 +17,7 @@ import { CODEX_CLI_SWITCH } from "../settings/codexCliSwitchCopy";
 import { Button } from "../ui/button";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 
-const DISMISSALS_KEY = "t3code:codex-cli-notice-dismissals";
+const DISMISSALS_KEY = "cordon:codex-cli-notice-dismissals";
 const NO_DISMISSALS: CodexCliNoticeDismissals = {};
 
 /** Points a thread on a ChatGPT connection to its provider's page, where it can be switched. */

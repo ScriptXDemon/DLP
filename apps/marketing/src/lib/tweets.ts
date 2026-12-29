@@ -41,8 +41,8 @@ export const tweets = [
   },
   {
     handle: "EvanOtero",
-    content: "@theo We can’t say this enough. Pls use antigravity and neon in T3 Code it’s great:)",
-    excerpt: "...Pls use antigravity and neon in T3 Code it’s great:)",
+    content: "@theo We can’t say this enough. Pls use antigravity and neon in Cordon it’s great:)",
+    excerpt: "...Pls use antigravity and neon in Cordon it’s great:)",
     link: "https://x.com/EvanOtero/status/2129135628130631683",
   },
   {
@@ -82,52 +82,52 @@ export const tweets = [
   {
     handle: "milos_gis",
     content:
-      "Installed T3 Code today and was blown away by its core functionalities: one of them being support for major providers (Anthropic/Cursor/OpenAI) and automatic connection to all of my accounts, including Git and GitHub!\n\nOn top of that, T3 Code consumes several times less RAM than either Claude ot Codex desktop apps. I found my new IDE and I'm not going back to memory eaters. Thank you for developing and open-sourcing this power machine",
+      "Installed Cordon today and was blown away by its core functionalities: one of them being support for major providers (Anthropic/Cursor/OpenAI) and automatic connection to all of my accounts, including Git and GitHub!\n\nOn top of that, Cordon consumes several times less RAM than either Claude ot Codex desktop apps. I found my new IDE and I'm not going back to memory eaters. Thank you for developing and open-sourcing this power machine",
     excerpt: "...I found my new IDE and I'm not going back to memory eaters.",
     link: "https://x.com/milos_gis/status/2085668795109056980",
   },
   {
     handle: "nutlope",
     content:
-      "This didn't make it into the video since I recorded this a few weeks ago, but I've been using T3 Code quite a lot as my main orchestrator the last couple weeks.\n\nWould highly recommend trying it, @theo & team killed it!",
+      "This didn't make it into the video since I recorded this a few weeks ago, but I've been using Cordon quite a lot as my main orchestrator the last couple weeks.\n\nWould highly recommend trying it, @theo & team killed it!",
     excerpt:
-      "...I've been using T3 Code quite a lot as my main orchestrator... @theo & team killed it!",
+      "...I've been using Cordon quite a lot as my main orchestrator... @theo & team killed it!",
     link: "https://x.com/nutlope/status/2132527865740873807",
   },
   {
     handle: "NicolasZu",
     content:
-      "Here is the current best setup to enjoy agentic AI\n- T3 Code to use all your subs in one place: Anthropic, OpenAI and Gemini\n- One always-on machine (Mac Mini for Computer Use, otherwise any Linux)\n- iPhone Duo with the T3 Code app and remote control of your machine \n- TailScale on all your machines \n- A VPS to deploy your apps \n\nAfter that life is just good \n\nE.g I am on the country side, near a fireplace, and through my Duo I have Neon working on my Mac Mini, currently running perf profiling of my game on my SteamDeck",
-    excerpt: "T3 Code to use all your subs in one place: Anthropic, OpenAI and Gemini",
+      "Here is the current best setup to enjoy agentic AI\n- Cordon to use all your subs in one place: Anthropic, OpenAI and Gemini\n- One always-on machine (Mac Mini for Computer Use, otherwise any Linux)\n- iPhone Duo with the Cordon app and remote control of your machine \n- TailScale on all your machines \n- A VPS to deploy your apps \n\nAfter that life is just good \n\nE.g I am on the country side, near a fireplace, and through my Duo I have Neon working on my Mac Mini, currently running perf profiling of my game on my SteamDeck",
+    excerpt: "Cordon to use all your subs in one place: Anthropic, OpenAI and Gemini",
     link: "https://x.com/NicolasZu/status/2124433220007579860",
   },
   {
     handle: "upstash",
     content:
-      "More and more people on our team are trying T3 Code\n\nOne of my favorite features is remote environments. I can chat from my laptop/phone and have agents work on my Mac or in remote sandboxes\n\nQuick demo 👇",
-    excerpt: "More and more people on our team are trying T3 Code",
+      "More and more people on our team are trying Cordon\n\nOne of my favorite features is remote environments. I can chat from my laptop/phone and have agents work on my Mac or in remote sandboxes\n\nQuick demo 👇",
+    excerpt: "More and more people on our team are trying Cordon",
     link: "https://x.com/upstash/status/2133227487479918764",
   },
   {
     handle: "greenzeta",
     content:
-      "The T3 Code mobile app by @t3dotcodes is amazing. I pushed three commits along while mowing the lawn. Incredible. @theo @jullerino",
+      "The Cordon mobile app by @t3dotcodes is amazing. I pushed three commits along while mowing the lawn. Incredible. @theo @jullerino",
     excerpt: "...I pushed three commits along while mowing the lawn. Incredible.",
     link: "https://x.com/greenzeta/status/2114006506140020864",
   },
   {
     handle: "jarrodwatts",
     content:
-      "I spent months of my life and thousands of dollars looking for the best AI coding setup.\n\nI've finally found it - T3 Code.\n\nSo, I made a video showing my full $1,000/mo setup:",
+      "I spent months of my life and thousands of dollars looking for the best AI coding setup.\n\nI've finally found it - Cordon.\n\nSo, I made a video showing my full $1,000/mo setup:",
     excerpt:
-      "I spent months of my life and thousands of dollars looking for the best AI coding setup. I've finally found it - T3 Code.",
+      "I spent months of my life and thousands of dollars looking for the best AI coding setup. I've finally found it - Cordon.",
     link: "https://x.com/jarrodwatts/status/2119275098997657658",
   },
   {
     handle: "ChristianSelig",
     content:
-      "Been using T3 Code more and really liking it, being able to switch between which agent you want to use without learning and configuring a new app is really handy, not to mention the orchestration tools and creature comforts. Would recommend 👍",
-    excerpt: "Been using T3 Code more and really liking it... Would recommend 👍",
+      "Been using Cordon more and really liking it, being able to switch between which agent you want to use without learning and configuring a new app is really handy, not to mention the orchestration tools and creature comforts. Would recommend 👍",
+    excerpt: "Been using Cordon more and really liking it... Would recommend 👍",
     link: "https://x.com/ChristianSelig/status/2129979997905395751",
   },
   {
@@ -147,7 +147,7 @@ export const tweets = [
   {
     handle: "mvanhorn",
     content:
-      "Okay I've officially switched from CMUX -> T3 Code by @theo.  The mobile app is what pushed me over the edge.  I've never been this productive on mobile before.   Also shout out to @jullerino who's crushing PRs as they come in (including mine - thank you!)",
+      "Okay I've officially switched from CMUX -> Cordon by @theo.  The mobile app is what pushed me over the edge.  I've never been this productive on mobile before.   Also shout out to @jullerino who's crushing PRs as they come in (including mine - thank you!)",
     excerpt:
       "The mobile app is what pushed me over the edge. I've never been this productive on mobile before.",
     link: "https://x.com/mvanhorn/status/2122862147554447803",
@@ -169,22 +169,22 @@ export const tweets = [
   {
     handle: "djsmith42",
     content:
-      "I've been using T3 Code for the past 3 weeks, and it's incredible.\n\nT3 Code makes coding fun again. It really does remove some of the pain that AI has brought to software engineering.",
-    excerpt: "T3 Code makes coding fun again.",
+      "I've been using Cordon for the past 3 weeks, and it's incredible.\n\nCordon makes coding fun again. It really does remove some of the pain that AI has brought to software engineering.",
+    excerpt: "Cordon makes coding fun again.",
     link: "https://x.com/djsmith42/status/2118410939146141856",
   },
   {
     handle: "aniketapanjwani",
     content:
-      "Last week, I decided for the 3rd time to try @theo's T3 Code. The first two attempts (~6 and 3 months ago) I still stuck with the ChatGPT app, but now I've switched over all my work to T3 Code.\n\nWhy switch at all? I felt on the ChatGPT app I was using OpenAI models inefficiently too often in my workflow. Opus 5.5 high is my preferred default model for the last 1-2 months, but I would only use it mostly only by having Astra call it via a skill.\n\nT3 Code is actually - for the most part - a nicer interface than either the ChatGPT desktop app or the Claude desktop app. \n\n> Instead of \"archiving\" chats, they get \"settled\", and they're still visible at the bottom of the sidebar.\n> It's actually easier to connect the mobile app to the desktop app than it was for either ChatGPT or Claude desktop app.\n> Easily accessible and well-designed token usage/limits UI across all providers.\n> Nicer UI/UX for adding new folders/projects\n> More annotation tools (e.g. draw/region)\n> You can use Computer Use via OpenAI models/ChatGPT subscription!\n\nThere are some small papercuts I hope they fix soon:\n\n- Can't annotate by selecting text as you can in ChatGPT Desktop app. I like the annotate/quick annotate distinction OpenAI has made, T3 doesn't have this.\n- The ChatGPT Desktop app appears to treat annotation as a distinct \"mode\", as in vim. So, you can see all the accumulated annotations on the document you're annotating. This is very useful. T3 doesn't do this.\n- Can't take photos with Camera in the mobile app (but you can attach photos taken by Camera outside the mobile app, so not a huge deal)\n\nThe most important thing for me is the ability to flexibly move between models with no friction. Using T3 Code now makes me *more* inclined to pick up a Gemini and Grok subscription, because it's no additional mental cost now to manage those chats.\n\nI was thinking of doing more exhaustive evaluations of different ADEs, but I'm quite satisfied now with T3 Code and will stick with it.",
+      "Last week, I decided for the 3rd time to try @theo's Cordon. The first two attempts (~6 and 3 months ago) I still stuck with the ChatGPT app, but now I've switched over all my work to Cordon.\n\nWhy switch at all? I felt on the ChatGPT app I was using OpenAI models inefficiently too often in my workflow. Opus 5.5 high is my preferred default model for the last 1-2 months, but I would only use it mostly only by having Astra call it via a skill.\n\nCordon is actually - for the most part - a nicer interface than either the ChatGPT desktop app or the Claude desktop app. \n\n> Instead of \"archiving\" chats, they get \"settled\", and they're still visible at the bottom of the sidebar.\n> It's actually easier to connect the mobile app to the desktop app than it was for either ChatGPT or Claude desktop app.\n> Easily accessible and well-designed token usage/limits UI across all providers.\n> Nicer UI/UX for adding new folders/projects\n> More annotation tools (e.g. draw/region)\n> You can use Computer Use via OpenAI models/ChatGPT subscription!\n\nThere are some small papercuts I hope they fix soon:\n\n- Can't annotate by selecting text as you can in ChatGPT Desktop app. I like the annotate/quick annotate distinction OpenAI has made, T3 doesn't have this.\n- The ChatGPT Desktop app appears to treat annotation as a distinct \"mode\", as in vim. So, you can see all the accumulated annotations on the document you're annotating. This is very useful. T3 doesn't do this.\n- Can't take photos with Camera in the mobile app (but you can attach photos taken by Camera outside the mobile app, so not a huge deal)\n\nThe most important thing for me is the ability to flexibly move between models with no friction. Using Cordon now makes me *more* inclined to pick up a Gemini and Grok subscription, because it's no additional mental cost now to manage those chats.\n\nI was thinking of doing more exhaustive evaluations of different ADEs, but I'm quite satisfied now with Cordon and will stick with it.",
     excerpt:
-      "...I still stuck with the ChatGPT app, but now I've switched over all my work to T3 Code.",
+      "...I still stuck with the ChatGPT app, but now I've switched over all my work to Cordon.",
     link: "https://x.com/aniketapanjwani/status/2121982721475899431",
   },
   {
     handle: "ryanrhughes",
     content:
-      "Then there's the mobile app. All of my threads, on all of my environments, in my pocket. Fantastic.\n\nWhile traveling the other day, I had to use T3 Code alongside my old Claude Code + Herdr setup from 36,000ft on my phone.\n\nOn T3 Code, it felt like LAN. On the TUI, every keystroke took about 1sec to show up because it had to roundtrip to the device before I was able to actually see it. Brutal.",
+      "Then there's the mobile app. All of my threads, on all of my environments, in my pocket. Fantastic.\n\nWhile traveling the other day, I had to use Cordon alongside my old Claude Code + Herdr setup from 36,000ft on my phone.\n\nOn Cordon, it felt like LAN. On the TUI, every keystroke took about 1sec to show up because it had to roundtrip to the device before I was able to actually see it. Brutal.",
     excerpt: "All of my threads, on all of my environments, in my pocket. Fantastic.",
     link: "https://x.com/ryanrhughes/status/2093051708939059204",
   },
@@ -199,9 +199,8 @@ export const tweets = [
   {
     handle: "dhh",
     content:
-      "Omarchy is going to ship with an installer for T3 Code because it's a cool project that a lot of people enjoy. Squashing beefs in the process is just bonus.",
-    excerpt:
-      "Omarchy is going to ship with an installer for T3 Code because it's a cool project...",
+      "Omarchy is going to ship with an installer for Cordon because it's a cool project that a lot of people enjoy. Squashing beefs in the process is just bonus.",
+    excerpt: "Omarchy is going to ship with an installer for Cordon because it's a cool project...",
     link: "https://x.com/dhh/status/2090332565966123041",
   },
   {
@@ -221,8 +220,8 @@ export const tweets = [
   {
     handle: "MichaelArnaldi",
     content:
-      "Since I've started using T3 Code I no longer care which harness is used, I'd actually love to get rid of all of them and just use @tim_smart 's clanka",
-    excerpt: "Since I've started using T3 Code I no longer care which harness is used",
+      "Since I've started using Cordon I no longer care which harness is used, I'd actually love to get rid of all of them and just use @tim_smart 's clanka",
+    excerpt: "Since I've started using Cordon I no longer care which harness is used",
     link: "https://x.com/MichaelArnaldi/status/2110290227021365720",
   },
   {
@@ -240,7 +239,7 @@ export const tweets = [
   {
     handle: "RhysSullivan",
     content:
-      "T3 Code is worth giving a try if you haven’t yet\n\nIt takes what I liked so much about codex’s remote setup and improves upon it, it’s a great UX using it on both desktop and mobile\n\nAlso is just nice to have all the official harnesses in one app",
+      "Cordon is worth giving a try if you haven’t yet\n\nIt takes what I liked so much about codex’s remote setup and improves upon it, it’s a great UX using it on both desktop and mobile\n\nAlso is just nice to have all the official harnesses in one app",
     excerpt: "It takes what I liked so much about codex’s remote setup and improves upon it",
     link: "https://x.com/RhysSullivan/status/2089750636686643493",
   },
@@ -260,28 +259,28 @@ export const tweets = [
   {
     handle: "AtharvaIngle7",
     content:
-      "T3 Code is miles ahead of anything else i've tried (even the Codex app, which i haven't opened in a month fyi).",
-    excerpt: "T3 Code is miles ahead of anything else i've tried",
+      "Cordon is miles ahead of anything else i've tried (even the Codex app, which i haven't opened in a month fyi).",
+    excerpt: "Cordon is miles ahead of anything else i've tried",
     link: "https://x.com/AtharvaIngle7/status/2114267747203039682",
   },
   {
     handle: "gabefletcher",
     content:
-      "t3code is cracked.\n\ni asked it to launch every model & compare what they come up with, and it just did it. \n\n8 sub agents running the same brief at once, fable, opus, astra, sol and 4x gemini\n\nidk another tool where that's one sentence.\n\nt3 code is winning agentic engineering.",
-    excerpt: "t3code is cracked... 8 sub agents running the same brief at once...",
+      "cordon is cracked.\n\ni asked it to launch every model & compare what they come up with, and it just did it. \n\n8 sub agents running the same brief at once, fable, opus, astra, sol and 4x gemini\n\nidk another tool where that's one sentence.\n\nt3 code is winning agentic engineering.",
+    excerpt: "cordon is cracked... 8 sub agents running the same brief at once...",
     link: "https://x.com/gabefletcher/status/2124393045407797252",
   },
   {
     handle: "appfactory",
     content:
-      "This is a popular opinion now, but T3 Code is a pleasure to use.\n\nIt is the most sane version of an agent orchestrator that I've used: It has well thought out defaults and good performance.\n\nWell done T3 Team!",
+      "This is a popular opinion now, but Cordon is a pleasure to use.\n\nIt is the most sane version of an agent orchestrator that I've used: It has well thought out defaults and good performance.\n\nWell done T3 Team!",
     excerpt: "It is the most sane version of an agent orchestrator that I've used",
     link: "https://x.com/appfactory/status/2108498055074812393",
   },
   {
     handle: "tenobrus",
     content:
-      "i downloaded t3code and bought a second claude max subscription . here's my impressions \n\n- it has the best and smoothest setup for remote and multi-computer / tailscale linking and threads i've ever seen. significantly better than any first party app. even with codex selecting a remote is fiddly and confusing as fuck and it's usually insanely laggy and at some point you run into a weird nightmare where you need to have a specifically named github repo for a project to span multiple machines??? it's all just shockingly bad. t3code was clearly built by ppl who just actually have like four computers sitting around they want to use simultaneously, exactly as i do and seemingly unlike any lab employees. it Just Works, and it also (shockingly!!) just works incredibly smoothly on mobile as well!! assuming of course you have tailscale\n- similar situation for cross agent communication. i've fucked around with this and been running my own hacked together system for codex and claude code to use each others native messaging tools to communicate, and it's always a little janky. t3 basically just gets this right, every provider has all their usual tools and isn't forced into some weird fucked up stripped down harness, but they also understand that they're running in t3 and have quite reliable and well designed ways to start threads of any available model type and communicate and query between them. it's smooth as shit\n- however all of this beautiful smoothness immediately gets fucking blown to bits when you realize that while you can connect ur machines and start and read and write cross provider threads from anywhere no problem.... threads on different machines can't contact each other at all. literally zero route. i was so dumbfounded by this i didn't believe it for about 30 minutes and just tried to get claude to tell me what part of setup id missed or what setting i hadn't toggled. but no, there really is no support. it appears to be actively in the works! they have a PR chain up on github. but this really took me out of my warm initial glow lol. luckily, it is open source, so i ended up solving this just by letting claude finish this feature locally , and it didn't take too long. \n- the ui and ux is snappy as fuck. it clearly does not appear vibecoded, care has obviously gone into this experience. there are opinionated design choices and features.\n- unfortunately, i kinda hate the opinions. i respect where they're coming from but the overall look and feel of the app is not for me, the sidebar especially is a fucking painful cacophony with no good way to organize that i could find, and the whole \"settling\" concept is something for people who use agents in a very different way than me\n- the multi sub support is fucking amazing tho. i basically would not have considered bothering if i had to wrangle it just via claude code, but with t3 again it was extremely intuitive to set up and use afterwards \n- after using it for about half a day i realized i was basically losing my mind looking at it, and had been losing my mind looking at claude code prior . so i finally gave in , decided opus 5.5 was good enough for this not to be completely retarded, and just started building my own agent harness using t3 as the backend. i have of course done this before and given up due to it being a massive nerd snipe waste of time. but t3 is a good enough base and coding models are fast enough at this now i think we might be juuuuuuust over the threshold \n\nanyway props to theo and team, they clearly care and have figured a bunch of annoying shit out, even if at the end of the day their precise choices aren't for me",
+      "i downloaded cordon and bought a second claude max subscription . here's my impressions \n\n- it has the best and smoothest setup for remote and multi-computer / tailscale linking and threads i've ever seen. significantly better than any first party app. even with codex selecting a remote is fiddly and confusing as fuck and it's usually insanely laggy and at some point you run into a weird nightmare where you need to have a specifically named github repo for a project to span multiple machines??? it's all just shockingly bad. cordon was clearly built by ppl who just actually have like four computers sitting around they want to use simultaneously, exactly as i do and seemingly unlike any lab employees. it Just Works, and it also (shockingly!!) just works incredibly smoothly on mobile as well!! assuming of course you have tailscale\n- similar situation for cross agent communication. i've fucked around with this and been running my own hacked together system for codex and claude code to use each others native messaging tools to communicate, and it's always a little janky. t3 basically just gets this right, every provider has all their usual tools and isn't forced into some weird fucked up stripped down harness, but they also understand that they're running in t3 and have quite reliable and well designed ways to start threads of any available model type and communicate and query between them. it's smooth as shit\n- however all of this beautiful smoothness immediately gets fucking blown to bits when you realize that while you can connect ur machines and start and read and write cross provider threads from anywhere no problem.... threads on different machines can't contact each other at all. literally zero route. i was so dumbfounded by this i didn't believe it for about 30 minutes and just tried to get claude to tell me what part of setup id missed or what setting i hadn't toggled. but no, there really is no support. it appears to be actively in the works! they have a PR chain up on github. but this really took me out of my warm initial glow lol. luckily, it is open source, so i ended up solving this just by letting claude finish this feature locally , and it didn't take too long. \n- the ui and ux is snappy as fuck. it clearly does not appear vibecoded, care has obviously gone into this experience. there are opinionated design choices and features.\n- unfortunately, i kinda hate the opinions. i respect where they're coming from but the overall look and feel of the app is not for me, the sidebar especially is a fucking painful cacophony with no good way to organize that i could find, and the whole \"settling\" concept is something for people who use agents in a very different way than me\n- the multi sub support is fucking amazing tho. i basically would not have considered bothering if i had to wrangle it just via claude code, but with t3 again it was extremely intuitive to set up and use afterwards \n- after using it for about half a day i realized i was basically losing my mind looking at it, and had been losing my mind looking at claude code prior . so i finally gave in , decided opus 5.5 was good enough for this not to be completely retarded, and just started building my own agent harness using t3 as the backend. i have of course done this before and given up due to it being a massive nerd snipe waste of time. but t3 is a good enough base and coding models are fast enough at this now i think we might be juuuuuuust over the threshold \n\nanyway props to theo and team, they clearly care and have figured a bunch of annoying shit out, even if at the end of the day their precise choices aren't for me",
     excerpt:
       "...it has the best and smoothest setup for remote and multi-computer / tailscale linking...",
     link: "https://x.com/tenobrus/status/2112215624852328782",
@@ -289,9 +288,9 @@ export const tweets = [
   {
     handle: "linuz90",
     content:
-      "I’m at the gym and my own personal gym app misses some exercises.\n\nSo I launch a T3 Code thread and ship updates as I train.\n\nGolden age for makers or peak AI psychosis?",
+      "I’m at the gym and my own personal gym app misses some exercises.\n\nSo I launch a Cordon thread and ship updates as I train.\n\nGolden age for makers or peak AI psychosis?",
     excerpt:
-      "...gym app misses some exercises. So I launch a T3 Code thread and ship updates as I train.",
+      "...gym app misses some exercises. So I launch a Cordon thread and ship updates as I train.",
     link: "https://x.com/linuz90/status/2110051011578745210",
   },
   {
@@ -302,17 +301,17 @@ export const tweets = [
   },
   {
     handle: "tannerlinsley",
-    content: "I would just use T3 Code at that point and contribute back.",
+    content: "I would just use Cordon at that point and contribute back.",
     link: "https://x.com/tannerlinsley/status/2035067912659341399",
   },
   {
     handle: "ex0t1clol",
-    content: "T3 Code is proof electron apps don't have to suck",
+    content: "Cordon is proof electron apps don't have to suck",
     link: "https://x.com/ex0t1clol/status/2054666870008021197",
   },
   {
     handle: "mweinbach",
-    content: "T3 Code with connect in just a web browser is so killer I love it so much",
+    content: "Cordon with connect in just a web browser is so killer I love it so much",
     link: "https://x.com/mweinbach/status/2077595624707395636",
   },
   {
@@ -332,26 +331,26 @@ export const tweets = [
   {
     handle: "amritwt",
     content:
-      "I finally installed T3 Code and I am in awe about how it connects to a remote VM seamlessly with no Tailscale",
+      "I finally installed Cordon and I am in awe about how it connects to a remote VM seamlessly with no Tailscale",
     excerpt: "...I am in awe about how it connects to a remote VM seamlessly with no Tailscale",
     link: "https://x.com/amritwt/status/2104046763418263999",
   },
   {
     handle: "_winter_wonders",
-    content: "Heartbreaking: AI-hater has to admit T3 Code is really good.",
+    content: "Heartbreaking: AI-hater has to admit Cordon is really good.",
     link: "https://x.com/_winter_wonders/status/2052350198764970434",
   },
   {
     handle: "szdziedzic",
     content:
-      "I became a T3 Code user recently - it’s great especially if you have many subs and many machines to manage. I recommend giving it a shot if you haven’t already 👏.",
+      "I became a Cordon user recently - it’s great especially if you have many subs and many machines to manage. I recommend giving it a shot if you haven’t already 👏.",
     excerpt: "...it’s great especially if you have many subs and many machines to manage.",
     link: "https://x.com/szdziedzic/status/2103225721007005823",
   },
   {
     handle: "JoshuaRileyDev",
     content:
-      "Well I was 2,000 miles away on holiday and able to do iOS development from just my phone, T3 Code’s remote feature is a magical experience",
+      "Well I was 2,000 miles away on holiday and able to do iOS development from just my phone, Cordon’s remote feature is a magical experience",
     excerpt: "I was 2,000 miles away on holiday and able to do iOS development from just my phone",
     link: "https://x.com/JoshuaRileyDev/status/2094379365408616837",
   },

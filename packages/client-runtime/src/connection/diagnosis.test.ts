@@ -85,7 +85,7 @@ describe("presentConnectionDiagnosis", () => {
     expect(diagnosis?.facts).toContainEqual(["HTTP status", "500"]);
   });
 
-  it("stops at T3 Connect when this device cannot reach the relay", () => {
+  it("stops at Cordon Connect when this device cannot reach the relay", () => {
     const failure = mapManagedRelayError(
       new ManagedRelayRequestFailedError({
         action: "connect relay environment",
@@ -94,7 +94,7 @@ describe("presentConnectionDiagnosis", () => {
       }),
     );
     const state = backoff(failure);
-    expect(diagnose(state)?.headline).toBe("This device can't reach T3 Connect");
+    expect(diagnose(state)?.headline).toBe("This device can't reach Cordon Connect");
     expect(diagnose(state)?.retryAttempt).toBe(3);
     expect(
       diagnose({ ...state, phase: "connecting", attempt: 4, retryAt: null })?.retryAttempt,
@@ -202,7 +202,9 @@ describe("presentConnectionDiagnosis", () => {
     expect(missingViaRelay?.headline).toBe(
       "Cordon on Mac mini did not receive this device's sign-in",
     );
-    expect(missingViaRelay?.steps.join(" ")).toContain("sign out of T3 Connect and sign in again");
+    expect(missingViaRelay?.steps.join(" ")).toContain(
+      "sign out of Cordon Connect and sign in again",
+    );
     expect(missingViaRelay?.steps.join(" ")).not.toContain("pair");
 
     const proofRejected = diagnose(
@@ -219,9 +221,7 @@ describe("presentConnectionDiagnosis", () => {
       ),
       "direct",
     );
-    expect(proofRejected?.headline).toBe(
-      "Cordon on Mac mini rejected this device's sign-in proof",
-    );
+    expect(proofRejected?.headline).toBe("Cordon on Mac mini rejected this device's sign-in proof");
     expect(proofRejected?.steps.join(" ")).not.toContain("expired or was revoked");
     expect(proofRejected?.steps.join(" ")).toContain("pair this device again");
 
@@ -243,7 +243,7 @@ describe("presentConnectionDiagnosis", () => {
       "Cordon on Mac mini rejected this device's sign-in proof",
     );
     expect(proofRejectedViaRelay?.steps.join(" ")).toContain(
-      "sign out of T3 Connect and sign in again",
+      "sign out of Cordon Connect and sign in again",
     );
     expect(proofRejectedViaRelay?.steps.join(" ")).not.toContain("pair");
 

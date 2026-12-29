@@ -500,7 +500,7 @@ it.effect.each([
   {
     error: new PreviewBrowserHost.PreviewBrowserLibrariesError({
       setupCommand:
-        "sudo /home/a-long-username/.local/share/t3code/bin/t3 browser setup --base-dir /home/a-long-username/.cordon",
+        "sudo /home/a-long-username/.local/share/cordon/bin/t3 browser setup --base-dir /home/a-long-username/.cordon",
       libraries: ["libnss3.so"],
     }),
     need: "libraries",
