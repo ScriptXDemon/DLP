@@ -1,31 +1,106 @@
 {
   "9a71eabb09813f35": "Cordon failed to start",
   "2282fa025a4fbfba": "This Cordon home is unavailable",
-  "a296e790f9a214aa": ["Switch to ", ["requestedApp"], "?"],
-  "0ce4afa127b42905": ["Switching will close ", ["runningApp"], ". Commands in local terminals will stop, and running agents may be interrupted."],
-  "ca6445ddae9080f7": ["Switch to ", ["requestedApp"]],
-  "a1f25b9eb19f653d": ["Can't switch to ", ["requestedApp"]],
+  "a296e790f9a214aa": [
+    "Switch to ",
+    [
+      "requestedApp"
+    ],
+    "?"
+  ],
+  "0ce4afa127b42905": [
+    "Switching will close ",
+    [
+      "runningApp"
+    ],
+    ". Commands in local terminals will stop, and running agents may be interrupted."
+  ],
+  "ca6445ddae9080f7": [
+    "Switch to ",
+    [
+      "requestedApp"
+    ]
+  ],
+  "a1f25b9eb19f653d": [
+    "Can't switch to ",
+    [
+      "requestedApp"
+    ]
+  ],
   "e596d72661bcd5cc": "Check that the app is still installed and you have permission to open it.",
-  "bc6141a0927f0417": [["runningApp"], " will close after this message. Open ", ["requestedApp"], " yourself to continue."],
+  "bc6141a0927f0417": [
+    [
+      "runningApp"
+    ],
+    " will close after this message. Open ",
+    [
+      "requestedApp"
+    ],
+    " yourself to continue."
+  ],
   "ba483184ad61ecad": "Enter the root URL of a running Cordon development server on this device, your LAN or your tailnet.",
   "be9c862bf6362cf6": "Enter the full path to a build folder containing index.html.",
   "2fcf62b16083c240": "Could not save the frontend preference",
   "e65bbe9fcd576a10": "OK",
   "0d4569fb5cff90e0": "Checking for a newer version…",
-  "be924a534cb8ecc5": ["Version ", ["version"], " is available. It can contain a fix."],
-  "72dea87608e4858d": ["Update to ", ["version"]],
-  "6c20f0e321c37953": ["Downloading ", ["version"], "."],
-  "c94fd55a1205c79a": ["Downloading ", ["version"], " (", ["percent"], "%)."],
-  "542df728e6d87def": "Check the releases page for updates.",
-  "c53bda742e62e95f": "Open releases",
+  "be924a534cb8ecc5": [
+    "Version ",
+    [
+      "version"
+    ],
+    " is available. It can contain a fix."
+  ],
+  "72dea87608e4858d": [
+    "Update to ",
+    [
+      "version"
+    ]
+  ],
+  "6c20f0e321c37953": [
+    "Downloading ",
+    [
+      "version"
+    ],
+    "."
+  ],
+  "c94fd55a1205c79a": [
+    "Downloading ",
+    [
+      "version"
+    ],
+    " (",
+    [
+      "percent"
+    ],
+    "%)."
+  ],
+  "8bf48a7b33062272": "Reinstalling Cordon can fix this.",
   "1eb44ffac5082a14": "Your organization's managed policy stopped Cordon from starting. Send the details below to your IT administrator.",
   "2a1bb6d6e945a5e9": "Copy details",
   "36376190a4b2e0fa": "Quit",
   "8ac85f6f6b935f15": "The server wrote no output.",
   "7ac6c5e098aabe51": "wslpath timed out waiting for WSL to respond.",
   "522edc1f8943be21": "This version of Cordon does not support the database’s migration history. Use the build that last wrote to the database or install a compatible update.",
-  "4b99117c06a10209": ["Version ", ["version"], ". Logs: ", ["logDir"]],
-  "9cf888414d3dd0e4": ["Version ", ["version"], ". Cordon tries again in the background. Logs: ", ["logDir"]],
+  "4b99117c06a10209": [
+    "Version ",
+    [
+      "version"
+    ],
+    ". Logs: ",
+    [
+      "logDir"
+    ]
+  ],
+  "9cf888414d3dd0e4": [
+    "Version ",
+    [
+      "version"
+    ],
+    ". Cordon tries again in the background. Logs: ",
+    [
+      "logDir"
+    ]
+  ],
   "5043ccf6c1956caf": "Cordon could not start",
   "4f12f349194f1c68": "WSL backend is still unavailable",
   "f7e75e2f8721666c": "Cordon will use the Windows backend for this launch and retry WSL the next time the app starts.",
@@ -34,25 +109,69 @@
   "110e358529f0624c": "Another Cordon server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's Cordon home to each command. Then reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server.",
   "67957b18fcd6dd52": [
     "Another Cordon server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
-    ["flag"],
+    [
+      "flag"
+    ],
     "` to each command. Then reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server."
   ],
-  "8321086198631ccf": ["The Cordon background service is using this Cordon home (PID ", ["pid"], ", port ", ["port"], ", version ", ["version"], "). Stop it with `", ["command"], "` and reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server."],
-  "27a42978533899f1": ["The Cordon background service is using this Cordon home (PID ", ["pid"], ", port ", ["port"], "). Stop it with `", ["command"], "` and reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server."],
+  "8321086198631ccf": [
+    "The Cordon background service is using this Cordon home (PID ",
+    [
+      "pid"
+    ],
+    ", port ",
+    [
+      "port"
+    ],
+    ", version ",
+    [
+      "version"
+    ],
+    "). Stop it with `",
+    [
+      "command"
+    ],
+    "` and reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server."
+  ],
+  "27a42978533899f1": [
+    "The Cordon background service is using this Cordon home (PID ",
+    [
+      "pid"
+    ],
+    ", port ",
+    [
+      "port"
+    ],
+    "). Stop it with `",
+    [
+      "command"
+    ],
+    "` and reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server."
+  ],
   "44cadbf8993a9648": [
     "Another Cordon server (for example `t3 serve`, or one started over SSH) is using this Cordon home (PID ",
-    ["pid"],
+    [
+      "pid"
+    ],
     ", port ",
-    ["port"],
+    [
+      "port"
+    ],
     ", version ",
-    ["version"],
+    [
+      "version"
+    ],
     "). If a Cordon app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server."
   ],
   "45168d20d5d3957e": [
     "Another Cordon server (for example `t3 serve`, or one started over SSH) is using this Cordon home (PID ",
-    ["pid"],
+    [
+      "pid"
+    ],
     ", port ",
-    ["port"],
+    [
+      "port"
+    ],
     "). If a Cordon app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Cordon. You can also set a separate CORDON_HOME and pair with the running server."
   ],
   "98f22d2462790e6b": "Turn off local environment?",
@@ -72,35 +191,110 @@
   "8930286b4c6e67d8": "No trusted authority issued this certificate.",
   "fafa28a9a0c86ad8": "This certificate is not for this address.",
   "534feb3050ddeb82": "This certificate has expired or is not valid yet.",
-  "b5c3a0e2519a5be0": [["origin"], " wants to use your camera and microphone"],
-  "b1ae3d5ae4066f18": [["origin"], " wants to use your microphone"],
-  "fae6dfa023d0a4a4": [["origin"], " wants to use your camera"],
+  "b5c3a0e2519a5be0": [
+    [
+      "origin"
+    ],
+    " wants to use your camera and microphone"
+  ],
+  "b1ae3d5ae4066f18": [
+    [
+      "origin"
+    ],
+    " wants to use your microphone"
+  ],
+  "fae6dfa023d0a4a4": [
+    [
+      "origin"
+    ],
+    " wants to use your camera"
+  ],
   "53b8a1f308e3946d": "macOS blocked Cordon from using your camera and microphone",
   "1039b9eabc0004b2": "macOS blocked Cordon from using your microphone",
   "33c02266fd8053ef": "macOS blocked Cordon from using your camera",
   "c345d00924a92be1": "Open",
   "744985ab3a0d1e4e": "Cancel",
-  "7fbe6d61df6b59b8": ["Open this ", ["protocol"], " link?"],
-  "e2bde7802b0fb8b2": ["A page in the browser wants to open another application:\n\n", ["url"]],
+  "7fbe6d61df6b59b8": [
+    "Open this ",
+    [
+      "protocol"
+    ],
+    " link?"
+  ],
+  "e2bde7802b0fb8b2": [
+    "A page in the browser wants to open another application:\n\n",
+    [
+      "url"
+    ]
+  ],
   "c4e4ae0b8fe1b147": "Trust and Remember",
-  "1c99bdb4ea717497": [["host"], " has an untrusted certificate"],
-  "cf80c5ce72c27154": ["Issued to: ", ["name"]],
-  "b6276c40af82225c": ["Issued by: ", ["name"]],
-  "d6aea91e5a2a33c0": ["Valid: ", ["start"], " – ", ["end"]],
-  "b6885e2f5a4dda1a": ["Fingerprint: ", ["fingerprint"]],
+  "1c99bdb4ea717497": [
+    [
+      "host"
+    ],
+    " has an untrusted certificate"
+  ],
+  "cf80c5ce72c27154": [
+    "Issued to: ",
+    [
+      "name"
+    ]
+  ],
+  "b6276c40af82225c": [
+    "Issued by: ",
+    [
+      "name"
+    ]
+  ],
+  "d6aea91e5a2a33c0": [
+    "Valid: ",
+    [
+      "start"
+    ],
+    " – ",
+    [
+      "end"
+    ]
+  ],
+  "b6885e2f5a4dda1a": [
+    "Fingerprint: ",
+    [
+      "fingerprint"
+    ]
+  ],
   "adb80c5e0028772a": "Trust it only if you know this certificate belongs to the site. Clearing this browser profile's cookies forgets it.",
-  "08b5d738539b7463": ["Could not trust the certificate for ", ["host"]],
+  "08b5d738539b7463": [
+    "Could not trust the certificate for ",
+    [
+      "host"
+    ]
+  ],
   "96f1ac0400b859a9": "Cordon could not save this approval, so the page stays blocked. Check that the disk is not full and its data folder is writable, then try again.",
   "68efd8afc5acda41": "Allow",
   "b99b41c2bbd45a69": "Block",
-  "50f30c68d9047924": [["origin"], " wants to know your location"],
-  "d2531b5fc19c58b3": [["origin"], " wants to see text and images copied to the clipboard"],
+  "50f30c68d9047924": [
+    [
+      "origin"
+    ],
+    " wants to know your location"
+  ],
+  "d2531b5fc19c58b3": [
+    [
+      "origin"
+    ],
+    " wants to see text and images copied to the clipboard"
+  ],
   "f86d0aacd5d36b71": "Allow Cordon in System Settings › Privacy & Security, then restart Cordon.",
   "3dc72d36f773ee32": "Leave",
   "21da1557b49dac2b": "Stay",
   "91e43e48467582a4": "Leave this page?",
   "024cc23f99870bbd": "Changes you made may not be saved.",
-  "2605288cfd106cc8": ["Preview · ", ["title"]],
+  "2605288cfd106cc8": [
+    "Preview · ",
+    [
+      "title"
+    ]
+  ],
   "5fc83e63e028cfed": "Browser preview",
   "9a977b37cce7d9ea": "Unnamed passkey",
   "8cfcc2b2943aae3e": "Choose a passkey",
@@ -108,35 +302,97 @@
   "936b24e87270b744": "Nightly",
   "e0b83984bb26f730": "Stable",
   "401d077e95c45668": "You're up to date!",
-  "0bc9aaad0a94bec5": ["Cordon ", ["version"], " is currently the newest version available."],
+  "0bc9aaad0a94bec5": [
+    "Cordon ",
+    [
+      "version"
+    ],
+    " is currently the newest version available."
+  ],
   "bc180ba81f137d59": "Update available",
   "7dbb51fd74ab4176": "A new version of Cordon is available.",
-  "66f88c0005539758": ["You're running Cordon ", ["version"], "."],
+  "66f88c0005539758": [
+    "You're running Cordon ",
+    [
+      "version"
+    ],
+    "."
+  ],
   "716c7a6c7bba40ad": "Download",
   "e821adbeb7085e2f": "Later",
   "6b1b0f96f8c91702": "Update downloading",
   "353638fb53f254be": "A new version of Cordon is already downloading.",
-  "9302dee04e54ee7a": ["Cordon ", ["version"], " is already downloading."],
+  "9302dee04e54ee7a": [
+    "Cordon ",
+    [
+      "version"
+    ],
+    " is already downloading."
+  ],
   "e53efea34895f488": "Update ready",
   "722904c2ab795c76": "A new version of Cordon is ready to install.",
-  "62a6a5c7953c856a": ["Cordon ", ["version"], " is ready to install."],
+  "62a6a5c7953c856a": [
+    "Cordon ",
+    [
+      "version"
+    ],
+    " is ready to install."
+  ],
   "357b5b570e76571b": "Cordon will restart to install it. Any running tasks will be interrupted.",
   "2a756fa33474e953": "Restart",
   "ff98238d55935e08": "Update check failed",
   "fd5639b545281ae6": "Could not check for updates.",
-  "e370358afa225f8f": ["This ", ["build"], " build can't update from the ", ["saved"], " track on its own. Switch the update track back to ", ["build"], ", or use Review beside Update track to retry the switch to ", ["saved"], "."],
+  "e370358afa225f8f": [
+    "This ",
+    [
+      "build"
+    ],
+    " build can't update from the ",
+    [
+      "saved"
+    ],
+    " track on its own. Switch the update track back to ",
+    [
+      "build"
+    ],
+    ", or use Review beside Update track to retry the switch to ",
+    [
+      "saved"
+    ],
+    "."
+  ],
   "1f5f812f6dfbddce": "An unknown error occurred. Please try again later.",
   "21f3082feec7a4a3": "Updates unavailable",
   "f50c240922fc42a6": "Automatic updates are not available right now.",
-  "461d2709ee66419a": ["About ", ["appName"]],
+  "461d2709ee66419a": [
+    "About ",
+    [
+      "appName"
+    ]
+  ],
   "7899be6b2ab267c9": "Check for Updates...",
   "87111169e6f002e4": "Settings...",
   "4a68edd86ac8138e": "Services",
-  "ea5807311cde5ccb": ["Hide ", ["appName"]],
+  "ea5807311cde5ccb": [
+    "Hide ",
+    [
+      "appName"
+    ]
+  ],
   "ed6261c81e85b1be": "Hide Others",
   "683ee862a8f20cb3": "Show All",
-  "3b81d07d6c446645": ["Quit ", ["appName"]],
-  "e7526290d42a763c": ["Open ", ["appName"]],
+  "3b81d07d6c446645": [
+    "Quit ",
+    [
+      "appName"
+    ]
+  ],
+  "e7526290d42a763c": [
+    "Open ",
+    [
+      "appName"
+    ]
+  ],
   "0d91c5bf1f88e860": "File",
   "3d4f5cfdfbc1ee83": "Close Developer Tools",
   "2fc9e196cf9b50a6": "Close Window",
@@ -192,7 +448,13 @@
   "a99041bf11de0677": "Desktop config",
   "4188ef53a7b02ef1": "Images",
   "c38ec1ad5100c82e": "Manual update required",
-  "b797e7dbfff8a2a1": ["Cordon ", ["version"], " is available."],
+  "b797e7dbfff8a2a1": [
+    "Cordon ",
+    [
+      "version"
+    ],
+    " is available."
+  ],
   "50423d47fe8e463f": "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
   "9836bb67559ddebc": "Open downloads"
 }

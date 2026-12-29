@@ -284,7 +284,7 @@ export const guardMessage = Effect.fn("PrivacyGate.guardMessage")(function* (mes
   );
   if (allowed) return;
   return yield* new AttachmentClaimError({
-    message: `Not sent: private data found. ${items.map(describe).join("; ")}`,
+    message: `Nothing was sent. ${items.map(describe).join("; ")}`,
   });
 });
 

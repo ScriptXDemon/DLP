@@ -1,4 +1,6 @@
-# T3 Code
+# Cordon
+
+Cordon is an unofficial fork of T3 Code; the rest of this file is upstream guidance for the shared code. Two things differ: test data lives in `~/.cordon`, and every path that sends text to an AI service must go through `apps/server/src/privacy/PrivacyGate.ts`.
 
 T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provider CLIs and agents (Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot) and serves web, desktop, and mobile clients.
 

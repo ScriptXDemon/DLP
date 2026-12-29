@@ -23,19 +23,24 @@ function ItemFindings({ item }: { readonly item: PrivacyCheckItem }) {
           {item.error}
         </p>
       )}
-      <ul className="divide-y divide-border rounded-md border border-border">
-        {[...seen].map(([key, finding]) => (
-          <li key={key} className="flex items-baseline justify-between gap-4 px-3 py-2 text-sm">
-            <span>{finding.label}</span>
-            <code className="min-w-0 truncate text-xs text-muted-foreground" dir="ltr">
-              {finding.sample}
-            </code>
-          </li>
-        ))}
-      </ul>
+      {seen.size === 0 ? null : (
+        <ul className="divide-y divide-border rounded-md border border-border">
+          {[...seen].map(([key, finding]) => (
+            <li key={key} className="flex items-baseline justify-between gap-4 px-3 py-2 text-sm">
+              <span>{finding.label}</span>
+              <code className="min-w-0 truncate text-xs text-muted-foreground" dir="ltr">
+                {finding.sample}
+              </code>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
+
+const foundPrivateData = (result: PrivacyCheckResult) =>
+  result.items.some((item) => item.findings.length > 0);
 
 function Findings({ result }: { readonly result: PrivacyCheckResult }) {
   return (
@@ -45,7 +50,9 @@ function Findings({ result }: { readonly result: PrivacyCheckResult }) {
         <ItemFindings key={`${item.kind}:${index}`} item={item} />
       ))}
       <p className="text-sm text-muted-foreground">
-        {result.redactable ? (
+        {!foundPrivateData(result) ? (
+          <T>Try again, or ask the person who manages Cordon to check the privacy settings.</T>
+        ) : result.redactable ? (
           <T>
             Redact and send replaces each value with a placeholder. A redacted file is sent as plain
             text.
@@ -60,7 +67,11 @@ function Findings({ result }: { readonly result: PrivacyCheckResult }) {
 
 setPrivacyReviewer((result) => {
   const answer = requestConfirmDialog("", {
-    title: <T>Private data found. Nothing was sent.</T>,
+    title: foundPrivateData(result) ? (
+      <T>Private data found. Nothing was sent.</T>
+    ) : (
+      <T>The privacy check could not finish. Nothing was sent.</T>
+    ),
     cancelLabel: <T>Edit message</T>,
     confirmLabel: result.redactable ? <T>Redact and send</T> : null,
     details: <Findings result={result} />,

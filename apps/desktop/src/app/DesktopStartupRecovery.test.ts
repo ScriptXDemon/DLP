@@ -34,7 +34,7 @@ it("does not offer a downgrade after a startup failure", () => {
       updateState({ status: "downloaded", downloadedVersion: "0.1.2" }),
       "generic",
     ),
-  ).toEqual({ _tag: "Releases" });
+  ).toEqual({ _tag: "Reinstall" });
 });
 
 it.effect.each([false, true])("shows a refusal after a crash (started: %s)", (started) =>

@@ -44,6 +44,6 @@ export const reviewOutgoing = Effect.fn("EnvironmentCommands.reviewOutgoing")(fu
     }
   }
   return yield* new PrivacyReviewDeclinedError(
-    translatableMessage(msg("Nothing was sent. Remove the private data and try again.")),
+    translatableMessage(msg("Nothing was sent. Your message is still in the box.")),
   );
 });
