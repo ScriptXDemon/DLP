@@ -1,0 +1,434 @@
+use crate::policy::Policy;
+use regex::Regex;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::sync::LazyLock;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Finding {
+    pub category: String,
+    pub label: String,
+    /// Masked, so neither the dialog nor the audit log repeats the secret.
+    pub sample: String,
+    /// `rule`, `company` or `ai`.
+    pub source: &'static str,
+    /// A marking covers the whole document, so cutting the words out does not make it safe.
+    pub redactable: bool,
+    #[serde(skip)]
+    pub start: usize,
+    #[serde(skip)]
+    pub end: usize,
+}
+
+struct Rule {
+    category: &'static str,
+    label: &'static str,
+    regex: Regex,
+    /// Capture group holding the sensitive value.
+    group: usize,
+    accept: fn(&str, &str, usize, usize) -> bool,
+}
+
+fn any(_: &str, _: &str, _: usize, _: usize) -> bool {
+    true
+}
+
+fn digits(value: &str) -> Vec<u8> {
+    value.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect()
+}
+
+fn luhn(value: &str, _: &str, _: usize, _: usize) -> bool {
+    let d = digits(value);
+    if !(13..=19).contains(&d.len()) || !(2..=6).contains(&d[0]) || d.iter().all(|x| *x == d[0]) {
+        return false;
+    }
+    let sum: u32 = d
+        .iter()
+        .rev()
+        .enumerate()
+        .map(|(i, &x)| {
+            let x = u32::from(x);
+            if i % 2 == 0 { x } else if x > 4 { x * 2 - 9 } else { x * 2 }
+        })
+        .sum();
+    sum % 10 == 0
+}
+
+fn verhoeff(value: &str) -> bool {
+    const D: [[u8; 10]; 10] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+        [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+        [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+        [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
+        [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+        [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
+        [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+        [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+        [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    ];
+    const P: [[u8; 10]; 8] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+        [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+        [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+        [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
+        [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+        [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
+        [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+    ];
+    digits(value)
+        .iter()
+        .rev()
+        .enumerate()
+        .fold(0u8, |c, (i, &x)| D[c as usize][P[i % 8][x as usize] as usize])
+        == 0
+}
+
+/// One in ten bare 12-digit identifiers passes the checksum, so those need a word beside them.
+fn aadhaar(value: &str, text: &str, start: usize, end: usize) -> bool {
+    let before = text[..start].chars().rev().take(30).collect::<Vec<_>>().into_iter().rev().collect::<String>();
+    let named = before.to_ascii_lowercase();
+    verhoeff(value) && (value.contains([' ', '-']) || named.contains("aadha") || named.contains("uid") || text[end..].starts_with(" (aadha"))
+}
+
+fn iban(value: &str, _: &str, _: usize, _: usize) -> bool {
+    let compact: String = value.chars().filter(|c| !c.is_whitespace()).collect();
+    if !(15..=34).contains(&compact.len()) {
+        return false;
+    }
+    let rotated = format!("{}{}", &compact[4..], &compact[..4]);
+    rotated.chars().try_fold(0u32, |acc, c| {
+        c.to_digit(36).map(|v| if v < 10 { (acc * 10 + v) % 97 } else { (acc * 100 + v) % 97 })
+    }) == Some(1)
+}
+
+fn phone(value: &str, text: &str, start: usize, end: usize) -> bool {
+    let n = digits(value).len();
+    // A number glued to dots, slashes or dashes is a version, path, date or identifier.
+    let glued = |c: Option<char>| c.is_some_and(|c| matches!(c, '-' | '_' | '/' | '.' | '=' | '#'));
+    let after = text[end..].chars().next();
+    let ends_sentence = after == Some('.') && !text[end + 1..].starts_with(|c: char| c.is_ascii_digit());
+    (10..=15).contains(&n) && !glued(text[..start].chars().next_back()) && (!glued(after) || ends_sentence)
+}
+
+fn secret_value(value: &str, _: &str, _: usize, _: usize) -> bool {
+    let has = |f: fn(&char) -> bool| value.chars().any(|c| f(&c));
+    !PLACEHOLDER.is_match(value)
+        && !value.contains(['(', '$', '<', '{', '`'])
+        && !value.contains("process.env")
+        && !value.contains("environ")
+        && !value.contains("***")
+        && has(|c| c.is_ascii_digit() || matches!(c, '!' | '@' | '#' | '%' | '^' | '&' | '*'))
+        && has(char::is_ascii_alphabetic)
+}
+
+fn private_ip(value: &str, _: &str, _: usize, _: usize) -> bool {
+    value.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_private())
+}
+
+fn unc_path(value: &str, text: &str, start: usize, _: usize) -> bool {
+    let lower = value.to_ascii_lowercase();
+    !lower.starts_with(r"\\wsl")
+        && !lower.starts_with(r"\\localhost")
+        && text[..start].chars().next_back().is_none_or(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '(' | '`'))
+}
+
+fn person_email(value: &str, _: &str, _: usize, _: usize) -> bool {
+    let lower = value.to_ascii_lowercase();
+    let (local, domain) = lower.split_once('@').unwrap_or(("", ""));
+    !matches!(local, "noreply" | "no-reply" | "git")
+        && !domain.starts_with("example.")
+        && !domain.starts_with("users.noreply.")
+        && !matches!(domain, "test.com" | "localhost.localdomain")
+        // `icon@2x.png` and `package@1.2.3.tgz` are file names.
+        && !["png", "jpg", "jpeg", "svg", "webp", "gif", "tgz", "js", "ts"]
+            .contains(&domain.rsplit('.').next().unwrap_or(""))
+}
+
+fn near_finance_word(_: &str, text: &str, start: usize, end: usize) -> bool {
+    let mut from = start.saturating_sub(80);
+    while !text.is_char_boundary(from) {
+        from -= 1;
+    }
+    let mut to = (end + 60).min(text.len());
+    while !text.is_char_boundary(to) {
+        to += 1;
+    }
+    FINANCE_WORD.is_match(&text[from..to])
+}
+
+static FINANCE_WORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(revenue|turnover|ebitda|profits?|loss(es)?|net income|sales figures?|salar(y|ies)|ctc|payroll|payslip|bonus|compensation|invoices?|budget|valuation|margins?|bank balance|account balance|cash ?flow|funding|acquisition|merger|contract value|deal|debt|loan|forecast|arr|mrr|payable|receivable|quarter|q[1-4]|fy ?\d{2,4})\b").unwrap()
+});
+
+/// The form `redact` writes. A redacted text must scan clean.
+static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[A-Z_]+_[0-9A-F]{4}\]").unwrap());
+
+static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
+    let rule = |category, label, regex: &str, group, accept| Rule {
+        category,
+        label,
+        regex: Regex::new(regex).unwrap(),
+        group,
+        accept,
+    };
+    vec![
+        rule("credential", "Private key", r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\z)", 0, any),
+        rule("credential", "Access key", r"\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[0-9A-Za-z]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,})", 0, any),
+        rule("credential", "Signed token", r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", 0, any),
+        rule("credential", "Login in a connection string", r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:([^\s:/@]{3,})@[^\s/]+", 1, |v, _, _, _| !v.contains(['$', '<', '{', '*']) && !PLACEHOLDER.is_match(v)),
+        rule("credential", "Password or key", r#"(?i)(?:password|passwd|passcode|pwd|secret|api[_ -]?key|access[_ -]?key|access[_ -]?token|auth[_ -]?token|client[_ -]?secret)["']?\s*(?::|=|\bis\b)+\s*["']?([^\s"',;]{6,})"#, 1, secret_value),
+        rule("payment_card", "Card number", r"\b\d(?:[ -]?\d){12,18}\b", 0, luhn),
+        rule("bank_account", "IBAN", r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", 0, iban),
+        rule("bank_account", "IFSC code", r"\b[A-Z]{4}0[A-Z0-9]{6}\b", 0, |v, _, _, _| v[5..].bytes().any(|b| b.is_ascii_digit())),
+        rule("bank_account", "Bank account number", r"(?i)\b(?:account|a/c|acct|routing|sort code|swift|bic)\s*(?:number|no\.?|num|#)?\s*(?::|=|-|\bis\b)?\s*(\d[\d -]{6,20}\d)\b", 1, any),
+        rule("government_id", "US Social Security number", r"\b(\d{3})-(\d{2})-(\d{4})\b", 0, |v, _, _, _| !v.starts_with("000") && !v.starts_with("666") && !v.starts_with('9') && !v[4..].starts_with("00") && !v.ends_with("0000")),
+        rule("government_id", "Aadhaar number", r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b", 0, aadhaar),
+        rule("government_id", "GSTIN", r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b", 0, any),
+        rule("government_id", "PAN", r"\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b", 0, any),
+        rule("government_id", "Passport or licence number", r"(?i)\b(?:passport|driving licen[cs]e|driver'?s licen[cs]e|national id|tax id|ein|tin)\s*(?:number|no\.?|#)?\s*(?::|=|\bis\b)?\s*([A-Z]{0,3}\d[A-Z0-9-]{5,14})\b", 1, any),
+        rule("email", "Email address", r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b", 0, person_email),
+        rule("phone", "Phone number", r"\+\d{1,3}[ .-]?(?:\(\d{1,4}\)[ .-]?)?\d{2,5}(?:[ .-]?\d{2,5}){1,3}\b", 0, phone),
+        rule("phone", "Phone number", r"(?:\(\d{3}\) ?|\b\d{3}[ .-])\d{3}[ .-]\d{4}\b", 0, phone),
+        rule("phone", "Phone number", r"\b0?[6-9]\d{4}[ -]?\d{5}\b", 0, phone),
+        rule("internal_system", "Private network address", r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", 0, private_ip),
+        rule("internal_system", "Internal host", r"(?i)\bhttps?://[a-z0-9.-]+\.(?:internal|corp|intranet|lan|local|intra)\b(?::\d+)?(?:/[^\s\x22'<>)]*)?", 0, any),
+        rule("internal_system", "Internal host", r"(?i)\b(?:[a-z0-9-]+\.){2,}(?:internal|corp|intranet|lan|intra)\b", 0, any),
+        rule("internal_system", "Network share", r"\\\\[A-Za-z0-9._-]{2,}\\[A-Za-z0-9$._-]{2,}(?:\\[^\s\x22'<>|]*)?", 0, unc_path),
+        rule("financial", "Financial figure", r"(?i)(?:(?:[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp)) ?\d[\d,]*(?:\.\d+)?(?: ?(?:k|m|mn|bn|b|cr|crores?|lakhs?|lacs?|million|billion|thousand))?\b|\b\d[\d,]*(?:\.\d+)? ?(?:crores?|lakhs?|million|billion|usd|inr|eur|gbp|dollars|rupees|euros)\b)", 0, near_finance_word),
+        rule("confidential_marking", "Marked confidential", r"\bCONFIDENTIAL\b|(?i:\b(?:strictly|highly|company|private (?:and|&)|proprietary (?:and|&)) confidential\b|\b(?:for )?internal use only\b|\bnot for (?:external |public )?(?:distribution|circulation|release)\b|\bclassification: ?(?:confidential|restricted|internal|secret)\b|\btrade secret of\b)", 0, any),
+    ]
+});
+
+/// Policy rules compiled once per policy change.
+pub struct Detector {
+    policy: Policy,
+    company: Vec<(String, Regex)>,
+    placeholder_salt: [u8; 32],
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Scope {
+    /// Everything the policy covers.
+    Full,
+    /// Text the model or the CLI wrote. Prose there says "internal use only" or "$5 budget" freely.
+    Hard,
+}
+
+impl Detector {
+    pub fn new(policy: Policy, placeholder_salt: [u8; 32]) -> Result<Self, String> {
+        policy.validate()?;
+        let mut company = Vec::new();
+        for term in policy.terms.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+            let edge = |c: Option<char>| if c.is_some_and(|c| c.is_alphanumeric() || c == '_') { r"\b" } else { "" };
+            let words = term.split_whitespace().map(regex::escape).collect::<Vec<_>>().join(r"[\s_-]+");
+            let source = format!("(?i){}{words}{}", edge(term.chars().next()), edge(term.chars().next_back()));
+            company.push(("Company term".to_owned(), Regex::new(&source).map_err(|e| e.to_string())?));
+        }
+        for pattern in &policy.patterns {
+            company.push((pattern.name.clone(), Regex::new(&pattern.regex).map_err(|e| e.to_string())?));
+        }
+        Ok(Self { policy, company, placeholder_salt })
+    }
+
+    pub fn policy(&self) -> &Policy {
+        &self.policy
+    }
+
+    pub fn is_allowed(&self, value: &str) -> bool {
+        let value = value.trim();
+        self.policy.allowed.iter().map(|a| a.trim()).filter(|a| !a.is_empty()).any(|allowed| {
+            allowed.eq_ignore_ascii_case(value)
+                || (allowed.starts_with('@')
+                    && value.to_ascii_lowercase().ends_with(&allowed.to_ascii_lowercase()))
+        })
+    }
+
+    pub fn scan(&self, text: &str, scope: Scope) -> Vec<Finding> {
+        let mut found = Vec::new();
+        for (label, regex) in &self.company {
+            for m in regex.find_iter(text).filter(|m| !m.is_empty()) {
+                found.push(self.finding("company_term", label, "company", text, m.start(), m.end()));
+            }
+        }
+        for rule in RULES.iter().filter(|rule| self.policy.enabled(rule.category)) {
+            if scope == Scope::Hard
+                && matches!(rule.category, "confidential_marking" | "financial" | "internal_system" | "phone")
+            {
+                continue;
+            }
+            for captures in rule.regex.captures_iter(text) {
+                let Some(m) = captures.get(rule.group) else { continue };
+                if (rule.accept)(m.as_str(), text, m.start(), m.end()) && !self.is_allowed(m.as_str()) {
+                    found.push(self.finding(rule.category, rule.label, "rule", text, m.start(), m.end()));
+                }
+            }
+        }
+        merge(found)
+    }
+
+    fn finding(&self, category: &str, label: &str, source: &'static str, text: &str, start: usize, end: usize) -> Finding {
+        Finding {
+            category: category.into(),
+            label: label.into(),
+            sample: mask(&text[start..end]),
+            source,
+            redactable: category != "confidential_marking",
+            start,
+            end,
+        }
+    }
+
+    /// Locates what the model quoted. A quote that is not in the text verbatim is matched by words.
+    pub fn locate_quote(&self, text: &str, category: &str, label: &str, quote: &str) -> Vec<Finding> {
+        let quote = quote.trim();
+        let remaining = PLACEHOLDER.replace_all(quote, "");
+        if remaining.chars().filter(|c| c.is_alphanumeric()).count() < 3 || self.is_allowed(quote) {
+            return Vec::new();
+        }
+        let words = quote.split_whitespace().map(regex::escape).collect::<Vec<_>>().join(r"\s+");
+        let Ok(regex) = Regex::new(&format!("(?i){words}")) else { return Vec::new() };
+        regex.find_iter(text).map(|m| self.finding(category, label, "ai", text, m.start(), m.end())).collect()
+    }
+
+    /// The same value always gets the same placeholder, so the model can still tell people and
+    /// accounts apart and the provider's prompt cache keeps working.
+    pub fn redact(&self, text: &str, findings: &[Finding]) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut at = 0;
+        for finding in findings {
+            let value = &text[finding.start..finding.end];
+            let hash = Sha256::new().chain_update(self.placeholder_salt).chain_update(value.as_bytes()).finalize();
+            out.push_str(&text[at..finding.start]);
+            out.push_str(&format!("[{}_{:02X}{:02X}]", finding.category.to_uppercase(), hash[0], hash[1]));
+            at = finding.end;
+        }
+        out.push_str(&text[at..]);
+        out
+    }
+}
+
+/// Orders findings and folds overlapping ones together, keeping the widest range.
+pub fn merge(mut found: Vec<Finding>) -> Vec<Finding> {
+    found.sort_by_key(|f| (f.start, std::cmp::Reverse(f.end)));
+    let mut out: Vec<Finding> = Vec::new();
+    for finding in found {
+        match out.last_mut() {
+            Some(last) if finding.start < last.end => {
+                last.end = last.end.max(finding.end);
+                last.redactable &= finding.redactable;
+            }
+            _ => out.push(finding),
+        }
+    }
+    out
+}
+
+fn mask(value: &str) -> String {
+    let chars: Vec<char> = value.split_whitespace().collect::<Vec<_>>().join(" ").chars().collect();
+    let shown = match chars.len() {
+        0..=5 => 1,
+        6..=11 => 2,
+        _ => 4,
+    };
+    let head: String = chars[..shown.min(chars.len())].iter().collect();
+    let tail: String = chars[chars.len().saturating_sub(shown.min(chars.len() / 3))..].iter().collect();
+    format!("{head}••••{tail}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::policy::CustomPattern;
+
+    fn detector() -> Detector {
+        Detector::new(
+            Policy {
+                terms: vec!["Project Falcon".into()],
+                patterns: vec![CustomPattern { name: "Ticket".into(), regex: r"\bACME-\d{4}\b".into() }],
+                allowed: vec!["@open.org".into()],
+                ..Policy::default()
+            },
+            [7; 32],
+        )
+        .unwrap()
+    }
+
+    fn categories(text: &str) -> Vec<String> {
+        detector().scan(text, Scope::Full).into_iter().map(|f| f.category).collect()
+    }
+
+    #[test]
+    fn flags_private_data() {
+        for (text, expected) in [
+            ("card 4111 1111 1111 1111 exp 12/29", "payment_card"),
+            ("pay to GB82 WEST 1234 5698 7654 32 today", "bank_account"),
+            ("IFSC HDFC0001234", "bank_account"),
+            ("account number: 123456789012", "bank_account"),
+            ("SSN 123-45-6789", "government_id"),
+            ("aadhaar 2341 2341 2346", "government_id"),
+            ("PAN ABCPE1234F", "government_id"),
+            ("call me on +91 98765 43210", "phone"),
+            ("call (415) 555-2671.", "phone"),
+            ("mobile 9876543210", "phone"),
+            ("mail priya.shah@acme.in", "email"),
+            ("the admin password is Winter2024!", "credential"),
+            ("API_KEY=ab12cd34ef56", "credential"),
+            ("postgres://app:hunter22@db/prod", "credential"),
+            ("key AKIAIOSFODNN7EXAMPLE", "credential"),
+            ("Q3 revenue was ₹42.5 crore", "financial"),
+            ("her salary is $185,000", "financial"),
+            ("ssh to 10.20.30.40", "internal_system"),
+            ("see https://wiki.corp/runbook", "internal_system"),
+            ("host db-01.prod.internal down", "internal_system"),
+            (r"files on \\fileserver\finance\2026", "internal_system"),
+            ("STRICTLY CONFIDENTIAL", "confidential_marking"),
+            ("status of project  falcon?", "company_term"),
+            ("fix ACME-1234", "company_term"),
+        ] {
+            assert_eq!(categories(text), [expected], "{text}");
+        }
+    }
+
+    #[test]
+    fn leaves_ordinary_work_alone() {
+        for text in [
+            "Write a polite email declining a meeting on 2026-12-30 at 10:30.",
+            "How do I draft a confidentiality clause?",
+            "npm install react@19.2.0 && node v26.15.1",
+            "password: string; const secret = process.env.API_SECRET",
+            "commit 18c77a9dd15674b9812f2726a845a836eb825e2b",
+            "id 3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+            "listen on 127.0.0.1:8080",
+            "this.internal.value = module.private",
+            "A coffee costs $5.",
+            "logo@2x.png noreply@anthropic.com me@open.org",
+            "4111 1111 1111 1112",
+            "event 234123412346",
+            "timestamp 1767052800 and 1767052800123",
+        ] {
+            assert_eq!(categories(text), Vec::<String>::new(), "{text}");
+        }
+    }
+
+    #[test]
+    fn redacted_text_is_clean_and_stable() {
+        let detector = detector();
+        let text = "password=Winter2024! mail a@acme.in or a@acme.in, not b@acme.in ₹ पैसा";
+        let redacted = detector.redact(text, &detector.scan(text, Scope::Full));
+        assert!(!redacted.contains("acme.in") && !redacted.contains("Winter"), "{redacted}");
+        assert_eq!(detector.scan(&redacted, Scope::Full), []);
+        let tags: Vec<_> = PLACEHOLDER.find_iter(&redacted).map(|m| m.as_str()).collect();
+        assert_eq!(tags[1], tags[2]);
+        assert_ne!(tags[1], tags[3]);
+    }
+
+    #[test]
+    fn locates_model_quotes_across_line_breaks() {
+        let found = detector().locate_quote("we will\nacquire Initech in May", "business_secret", "Deal", "will acquire initech");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].start, 3);
+    }
+}
