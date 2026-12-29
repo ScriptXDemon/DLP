@@ -453,7 +453,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
           turn it off, open Settings.
         </T>
       ) : (
-        telemetryOff
+        <T>Cordon does not collect usage data on this computer.</T>
       )}
     </p>
   );
