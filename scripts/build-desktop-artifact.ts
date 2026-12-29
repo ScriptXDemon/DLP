@@ -1022,6 +1022,8 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/cursor-sdk/**/*",
   // The installed Claude CLI is supplied explicitly; exclude optional bundled executables, retaining SDK JavaScript.
   "!**/node_modules/@anthropic-ai/claude-agent-sdk-*/**/*",
+  // Shipped once, as an extra resource.
+  "!apps/desktop/{resources,prod-resources}/resource-monitor/cordon-gate*",
   "!**/*.map",
   "!**/*.d.cts",
   "!apps/desktop/resources/browser-secret",
@@ -3031,7 +3033,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
     appId: DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
-    artifactName: "T3-Code-${version}-${arch}.${ext}",
+    artifactName: "Cordon-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
     // binary as Node, and that mode still accepts inspector flags.
@@ -3212,7 +3214,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     if (buildConfig.publish) {
       buildConfig.appImage = {
         artifactName:
-          updateChannel === "nightly" ? "T3-Code-Nightly-${arch}.${ext}" : "T3-Code-${arch}.${ext}",
+          updateChannel === "nightly" ? "Cordon-Nightly-${arch}.${ext}" : "Cordon-${arch}.${ext}",
       };
     }
     buildConfig.deb = {
@@ -3628,7 +3630,8 @@ const countPayloadFiles = Effect.fn("desktopArtifact.countPayloadFiles")(functio
       const entryPath = path.join(directory, name);
       const kind = yield* resolveEntryType(fs, entryPath, type);
       if (kind === "Directory") {
-        pendingDirectories.push(entryPath);
+        // One small file per server module, written by prepare-server-compile-cache.cjs.
+        if (name !== "server-compile-cache") pendingDirectories.push(entryPath);
       } else if (kind === "File") {
         count += 1;
       }
