@@ -1,4 +1,5 @@
 use crate::policy::Policy;
+use base64::Engine as _;
 use regex::Regex;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -41,6 +42,10 @@ fn digits(value: &str) -> Vec<u8> {
 fn luhn(value: &str, _: &str, _: usize, _: usize) -> bool {
     let d = digits(value);
     if !(13..=19).contains(&d.len()) || !(2..=6).contains(&d[0]) || d.iter().all(|x| *x == d[0]) {
+        return false;
+    }
+    // Cards starting with 2 only run from 2221 to 2720; the rest are years and dates.
+    if d[0] == 2 && !(2221..=2720).contains(&d[..4].iter().fold(0u32, |n, &x| n * 10 + u32::from(x))) {
         return false;
     }
     let sum: u32 = d
@@ -181,15 +186,19 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         rule("credential", "Login in a connection string", r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:([^\s:/@]{3,})@[^\s/]+", 1, |v, _, _, _| !v.contains(['$', '<', '{', '*']) && !PLACEHOLDER.is_match(v)),
         rule("credential", "Password or key", r#"(?i)(?:password|passwd|passcode|pwd|secret|api[_ -]?key|access[_ -]?key|access[_ -]?token|auth[_ -]?token|client[_ -]?secret)["']?\s*(?::|=|\bis\b)+\s*["']?([^\s"',;]{6,})"#, 1, secret_value),
         rule("payment_card", "Card number", r"\b\d(?:[ -]?\d){12,18}\b", 0, luhn),
+        rule("payment_card", "Card number", r"\b\d{4}(?:(?:[ ._-]|\r?\n){1,2}\d{4}){3}\b", 0, |v, t, a, b| v.lines().count() < 3 && luhn(v, t, a, b)),
         rule("bank_account", "IBAN", r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", 0, iban),
         rule("bank_account", "IFSC code", r"\b[A-Z]{4}0[A-Z0-9]{6}\b", 0, |v, _, _, _| v[5..].bytes().any(|b| b.is_ascii_digit())),
         rule("bank_account", "Bank account number", r"(?i)\b(?:account|a/c|acct|routing|sort code|swift|bic)\s*(?:number|no\.?|num|#)?\s*(?::|=|-|\bis\b)?\s*(\d[\d -]{6,20}\d)\b", 1, any),
+        rule("bank_account", "UPI address", r"(?i)\b[a-z0-9._-]{3,}@(?:ok(?:hdfcbank|icici|sbi|axis)|ybl|ibl|axl|apl|upi|paytm|ptsbi|pthdfc|ptaxis|ptyes)\b", 0, any),
+        rule("government_id", "UK National Insurance number", r"\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b", 0, any),
         rule("government_id", "US Social Security number", r"\b(\d{3})-(\d{2})-(\d{4})\b", 0, |v, _, _, _| !v.starts_with("000") && !v.starts_with("666") && !v.starts_with('9') && !v[4..].starts_with("00") && !v.ends_with("0000")),
         rule("government_id", "Aadhaar number", r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b", 0, aadhaar),
         rule("government_id", "GSTIN", r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b", 0, any),
         rule("government_id", "PAN", r"\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b", 0, any),
         rule("government_id", "Passport or licence number", r"(?i)\b(?:passport|driving licen[cs]e|driver'?s licen[cs]e|national id|tax id|ein|tin)\s*(?:number|no\.?|#)?\s*(?::|=|\bis\b)?\s*([A-Z]{0,3}\d[A-Z0-9-]{5,14})\b", 1, any),
         rule("email", "Email address", r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b", 0, person_email),
+        rule("email", "Email address", r"(?i)\b[a-z0-9._+-]+(?:%40| ?[\[(] ?at ?[\])] ?)[a-z0-9-]+(?:(?:\.| ?[\[(] ?dot ?[\])] ?)[a-z0-9-]+)+", 0, any),
         rule("phone", "Phone number", r"\+\d{1,3}[ .-]?(?:\(\d{1,4}\)[ .-]?)?\d{2,5}(?:[ .-]?\d{2,5}){1,3}\b", 0, phone),
         rule("phone", "Phone number", r"(?:\(\d{3}\) ?|\b\d{3}[ .-])\d{3}[ .-]\d{4}\b", 0, phone),
         rule("phone", "Phone number", r"\b0?[6-9]\d{4}[ -]?\d{5}\b", 0, phone),
@@ -202,10 +211,72 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     ]
 });
 
+static ENCODED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9+/_-]{24,}={0,2}").unwrap());
+
+/// Plain ASCII for characters that only look like it, so invisible or look-alike letters cannot
+/// hide a value. None drops the character.
+fn plain(c: char) -> Option<char> {
+    const LOOKALIKES: [(&str, &str); 2] = [
+        ("аеорсхуіјѕһԁАВЕЗІЈКМНОРСТУХЅ", "aeopcxyijshdABE3IJKMHOPCTYXS"),
+        ("αορνικΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "aopvikABEZHIKMNOPTYX"),
+    ];
+    const ZEROS: [u32; 7] = [0x660, 0x6f0, 0x966, 0x9e6, 0xa66, 0xae6, 0xbe6];
+    let n = c as u32;
+    match n {
+        0..=0x7f => Some(c),
+        0xad | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x2064 | 0xfeff => None,
+        0xa0 | 0x2000..=0x200a | 0x202f | 0x3000 => Some(' '),
+        0x2010..=0x2015 => Some('-'),
+        0xff01..=0xff5e => char::from_u32(n - 0xfee0),
+        _ => Some(
+            ZEROS
+                .iter()
+                .find(|&&zero| (zero..zero + 10).contains(&n))
+                .and_then(|zero| char::from_digit(n - zero, 10))
+                .or_else(|| {
+                    LOOKALIKES.iter().find_map(|(from, to)| to.chars().nth(from.chars().position(|x| x == c)?))
+                })
+                .unwrap_or(c),
+        ),
+    }
+}
+
+/// The plain form of the text and, for each of its bytes, where that byte came from. None when
+/// there is nothing to change.
+fn fold(text: &str) -> Option<(String, Vec<usize>)> {
+    if text.is_ascii() || text.chars().all(|c| plain(c) == Some(c)) {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut from = Vec::with_capacity(text.len() + 1);
+    for (at, c) in text.char_indices() {
+        if let Some(c) = plain(c) {
+            out.push(c);
+            from.resize(out.len(), at);
+        }
+    }
+    from.push(text.len());
+    Some((out, from))
+}
+
+/// Whether a company term stands on its own here, counting `ProjectFalcon2` and `project_falcon_v2`.
+fn own_word(text: &str, start: usize, end: usize) -> bool {
+    let (term, before) = (&text[start..end], text[..start].chars().next_back());
+    let (first, last) = (term.chars().next(), term.chars().next_back());
+    let lower = |c: Option<char>| c.is_some_and(char::is_lowercase);
+    let upper = |c: Option<char>| c.is_some_and(char::is_uppercase);
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    let after = text[end..].chars().next();
+    (!word(first) || !word(before) || (lower(before) && upper(first)))
+        && (!word(last) || !word(after) || (lower(last) && !lower(after)))
+}
+
 /// Policy rules compiled once per policy change.
 pub struct Detector {
     policy: Policy,
+    /// The terms first, then the patterns.
     company: Vec<(String, Regex)>,
+    terms: usize,
     placeholder_salt: [u8; 32],
 }
 
@@ -222,15 +293,20 @@ impl Detector {
         policy.validate()?;
         let mut company = Vec::new();
         for term in policy.terms.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
-            let edge = |c: Option<char>| if c.is_some_and(|c| c.is_alphanumeric() || c == '_') { r"\b" } else { "" };
-            let words = term.split_whitespace().map(regex::escape).collect::<Vec<_>>().join(r"[\s_-]+");
-            let source = format!("(?i){}{words}{}", edge(term.chars().next()), edge(term.chars().next_back()));
+            // Long terms are also found spelled out, as in `F a l c o n`.
+            let long = term.chars().filter(|c| c.is_alphanumeric()).count() >= 8;
+            let words = term.split_whitespace().map(|word| {
+                let letters = word.chars().map(|c| regex::escape(&c.to_string()));
+                letters.collect::<Vec<_>>().join(if long { r"[\s._-]?" } else { "" })
+            });
+            let source = format!("(?i){}", words.collect::<Vec<_>>().join(r"[\s._-]*"));
             company.push(("Company term".to_owned(), Regex::new(&source).map_err(|e| e.to_string())?));
         }
+        let terms = company.len();
         for pattern in &policy.patterns {
             company.push((pattern.name.clone(), Regex::new(&pattern.regex).map_err(|e| e.to_string())?));
         }
-        Ok(Self { policy, company, placeholder_salt })
+        Ok(Self { policy, company, terms, placeholder_salt })
     }
 
     pub fn policy(&self) -> &Policy {
@@ -247,9 +323,34 @@ impl Detector {
     }
 
     pub fn scan(&self, text: &str, scope: Scope) -> Vec<Finding> {
+        let mut found = self.scan_plain(text, scope);
+        if let Some((folded, from)) = fold(text) {
+            for mut finding in self.scan_plain(&folded, scope) {
+                (finding.start, finding.end) = (from[finding.start], from[finding.end]);
+                finding.sample = mask(&text[finding.start..finding.end]);
+                found.push(finding);
+            }
+        }
+        // shortcut: one layer of base64, add other encodings if people are seen using them
+        for m in ENCODED.find_iter(text) {
+            let token = m.as_str().trim_end_matches('=').replace('-', "+").replace('_', "/");
+            let Ok(bytes) = base64::engine::general_purpose::STANDARD_NO_PAD.decode(token) else { continue };
+            let Ok(decoded) = String::from_utf8(bytes) else { continue };
+            if let Some(hidden) = self.scan_plain(&decoded, scope).into_iter().next() {
+                found.push(Finding { start: m.start(), end: m.end(), ..hidden });
+            }
+        }
+        merge(found)
+    }
+
+    fn scan_plain(&self, text: &str, scope: Scope) -> Vec<Finding> {
         let mut found = Vec::new();
-        for (label, regex) in &self.company {
+        for (index, (label, regex)) in self.company.iter().enumerate() {
+            let term = index < self.terms;
             for m in regex.find_iter(text).filter(|m| !m.is_empty()) {
+                if term && !own_word(text, m.start(), m.end()) {
+                    continue;
+                }
                 found.push(self.finding("company_term", label, "company", text, m.start(), m.end()));
             }
         }
@@ -266,7 +367,7 @@ impl Detector {
                 }
             }
         }
-        merge(found)
+        found
     }
 
     fn finding(&self, category: &str, label: &str, source: &'static str, text: &str, start: usize, end: usize) -> Finding {
@@ -387,6 +488,18 @@ mod tests {
             ("STRICTLY CONFIDENTIAL", "confidential_marking"),
             ("status of project  falcon?", "company_term"),
             ("fix ACME-1234", "company_term"),
+            ("open ProjectFalcon.docx", "company_term"),
+            ("branch project_falcon_v2", "company_term"),
+            ("P r o j e c t  F a l c o n", "company_term"),
+            ("Pro\u{200b}ject F\u{430}lcon", "company_term"),
+            ("4111.1111.1111.1111", "payment_card"),
+            ("4111 1111\n1111 1111", "payment_card"),
+            ("4111\u{200b}1111\u{200b}1111\u{200b}1111", "payment_card"),
+            ("٤١١١ ١١١١ ١١١١ ١١١١", "payment_card"),
+            ("bXkgY2FyZCBudW1iZXIgaXMgNDExMSAxMTExIDExMTEgMTExMSB0aGFua3M=", "payment_card"),
+            ("pay priya@okhdfcbank", "bank_account"),
+            ("NI AB 12 34 56 C", "government_id"),
+            ("priya.shah (at) acme (dot) in", "email"),
         ] {
             assert_eq!(categories(text), [expected], "{text}");
         }
@@ -407,6 +520,10 @@ mod tests {
             "logo@2x.png noreply@anthropic.com me@open.org",
             "4111 1111 1111 1112",
             "event 234123412346",
+            "2019 2020 2021 2022 2023 2024 2025 2026",
+            "3.141592653589793",
+            "the subproject falconry club",
+            "Привет, как дела? Это обычный текст.",
             "timestamp 1767052800 and 1767052800123",
         ] {
             assert_eq!(categories(text), Vec::<String>::new(), "{text}");
@@ -423,6 +540,14 @@ mod tests {
         let tags: Vec<_> = PLACEHOLDER.find_iter(&redacted).map(|m| m.as_str()).collect();
         assert_eq!(tags[1], tags[2]);
         assert_ne!(tags[1], tags[3]);
+    }
+
+    #[test]
+    fn redacts_disguised_values_whole() {
+        let detector = detector();
+        let text = "пин ４１１１ １１１１ １１１１ １１１１ ок";
+        let redacted = detector.redact(text, &detector.scan(text, Scope::Full));
+        assert!(redacted.starts_with("пин [PAYMENT_CARD_") && redacted.ends_with("] ок"), "{redacted}");
     }
 
     #[test]
