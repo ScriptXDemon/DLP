@@ -60,6 +60,7 @@ import {
   request,
   requestInSession,
 } from "../rpc/client.ts";
+import { reviewOutgoing } from "../privacyReview.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { EnvironmentThreads } from "../state/environmentThreads.ts";
 import { findRevertCheckpoint } from "../state/threadCheckpoints.ts";
@@ -943,16 +944,25 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
 ) {
   if (input.waitForSession) yield* awaitSession();
   const commandId = yield* allocateCommandId(input);
-  const attachments = yield* persistAttachments(
+  const persisted = yield* persistAttachments(
     input.threadId,
     input.message.messageId,
     input.message.attachments,
   );
-  const context = remapComposerContextAttachments(
-    input.message.context,
-    input.message.attachments,
-    attachments,
-  );
+  const { text, context, attachments } = yield* reviewOutgoing({
+    text: input.message.text,
+    context: remapComposerContextAttachments(
+      input.message.context,
+      input.message.attachments,
+      persisted,
+    ),
+    attachments: persisted,
+  });
+  // The seed is cut from the original text, so a redacted send must not carry it.
+  const titleSeed =
+    input.titleSeed === undefined || text === input.message.text
+      ? input.titleSeed
+      : text.slice(0, 60);
   const resend = input.resendAfterSocketLoss ?? true;
   input.onSent?.();
   const bootstrap = input.bootstrap?.createThread;
@@ -1000,8 +1010,8 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       threadId: input.threadId,
       ...(bootstrap === undefined ? { reuseExistingThread: true } : {}),
       projectId: thread.projectId,
-      title: input.titleSeed ?? thread.title,
-      generateTitle: input.titleSeed !== undefined,
+      title: titleSeed ?? thread.title,
+      generateTitle: titleSeed !== undefined,
       modelSelection: input.modelSelection ?? thread.modelSelection,
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
@@ -1009,7 +1019,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),
       initialMessage: {
         messageId: input.message.messageId,
-        text: input.message.text,
+        text,
         ...(context ? { context } : {}),
         attachments,
       },
@@ -1035,13 +1045,13 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
           input.message.text.trim().length === 0 &&
           attachments.length === 0
             ? MANUAL_CONTINUATION_FALLBACK_TEXT
-            : input.message.text,
+            : text,
         ...(context ? { context } : {}),
         ...(input.message.idleCompaction === undefined
           ? {}
           : { idleCompaction: input.message.idleCompaction }),
         attachments,
-        ...(input.titleSeed === undefined ? {} : { titleSeed: input.titleSeed }),
+        ...(titleSeed === undefined ? {} : { titleSeed }),
         ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
         ...(input.sourceProposedPlan === undefined
           ? {}
@@ -1065,13 +1075,13 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       creationSource: input.creationSource ?? "web",
       threadId: input.threadId,
       messageId: input.message.messageId,
-      text: input.message.text,
+      text,
       ...(context ? { context } : {}),
       ...(input.message.idleCompaction === undefined
         ? {}
         : { idleCompaction: input.message.idleCompaction }),
       attachments,
-      ...(input.titleSeed === undefined ? {} : { titleSeed: input.titleSeed }),
+      ...(titleSeed === undefined ? {} : { titleSeed }),
       ...(input.modelSelection === undefined ? {} : { modelSelection: input.modelSelection }),
       ...(input.sourceProposedPlan === undefined
         ? {}
@@ -1404,27 +1414,27 @@ export const retryWorkspacePreparation = Effect.fn("EnvironmentCommands.retryWor
 export const editQueuedRun = Effect.fn("EnvironmentCommands.editQueuedRun")(function* (
   input: EditQueuedRunInput,
 ) {
-  const attachments =
+  const persisted =
     input.edit === undefined
       ? undefined
       : yield* persistAttachments(input.threadId, input.edit.messageId, input.edit.attachments);
+  const reviewed = yield* reviewOutgoing({
+    text: input.text,
+    context:
+      input.edit?.context && persisted
+        ? remapComposerContextAttachments(input.edit.context, input.edit.attachments, persisted)
+        : undefined,
+    attachments: persisted ?? [],
+  });
   return yield* dispatch({
     type: "queued-run.edit",
     commandId: yield* allocateCommandId(input),
     threadId: input.threadId,
     runId: input.runId,
-    text: input.text,
+    text: reviewed.text,
     ...(input.modelSelection ? { modelSelection: input.modelSelection } : {}),
-    ...(attachments === undefined ? {} : { attachments }),
-    ...(input.edit?.context && attachments
-      ? {
-          context: remapComposerContextAttachments(
-            input.edit.context,
-            input.edit.attachments,
-            attachments,
-          ),
-        }
-      : {}),
+    ...(persisted === undefined ? {} : { attachments: reviewed.attachments }),
+    ...(reviewed.context ? { context: reviewed.context } : {}),
   });
 });
 

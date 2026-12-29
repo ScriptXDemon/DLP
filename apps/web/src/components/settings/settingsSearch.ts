@@ -41,6 +41,7 @@ export type SettingsPath =
   | "/settings/connections"
   | "/settings/access"
   | "/settings/secrets"
+  | "/settings/privacy"
   | "/settings/maintenance"
   | "/settings/labs"
   | "/settings/about"
@@ -124,6 +125,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string | Msg
   "/settings/connections": msg("Environments"),
   "/settings/access": msg("Sharing & access"),
   "/settings/secrets": msg("Secrets"),
+  "/settings/privacy": msg("Privacy"),
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
@@ -152,6 +154,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Preferences"),
     headingHidden: true,
     paths: [
+      "/settings/privacy",
       "/settings/general",
       "/settings/appearance",
       "/settings/chat",
@@ -698,6 +701,14 @@ const SETTINGS_ROWS = [
     scope: "environment",
     fastWorktreeCheckoutOnly: true,
     searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
+  },
+  {
+    id: "privacy-gate",
+    title: msg("Privacy gate"),
+    to: "/settings/privacy",
+    searchTerms: [
+      msg("dlp confidential private data redact block company terms local model audit"),
+    ],
   },
   {
     id: "delete-old-tool-calls",
@@ -2089,6 +2100,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/connections": "connections",
   "/settings/access": "connections",
   "/settings/secrets": null,
+  "/settings/privacy": null,
   "/settings/scheduled-tasks": null,
   "/settings/tools": null,
   "/settings/maintenance": null,

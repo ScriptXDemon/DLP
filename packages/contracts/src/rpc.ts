@@ -508,6 +508,13 @@ import {
   HomeWidgetListResult,
 } from "./homeWidget.ts";
 import {
+  PrivacyCheckInput,
+  PrivacyCheckResult,
+  PrivacyGateError,
+  PrivacyPolicy,
+  PrivacyState,
+} from "./privacy.ts";
+import {
   SecretRequestAnswerInput,
   SecretRequestError,
   SecretStorePastedInput,
@@ -734,6 +741,9 @@ export const WS_METHODS = {
   scheduledTasksRotateWebhookToken: "scheduledTasks.rotateWebhookToken",
   secretsAnswerRequest: "secrets.answerRequest",
   secretsStorePasted: "secrets.storePasted",
+  privacyCheck: "privacy.check",
+  privacyGetState: "privacy.getState",
+  privacySetPolicy: "privacy.setPolicy",
   agentFeedbackAnswerRequest: "agentFeedback.answerRequest",
   guestShareCreate: "guestShare.create",
   guestShareList: "guestShare.list",
@@ -2763,6 +2773,24 @@ const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
 });
 
+const WsPrivacyCheckRpc = Rpc.make(WS_METHODS.privacyCheck, {
+  payload: PrivacyCheckInput,
+  success: PrivacyCheckResult,
+  error: Schema.Union([PrivacyGateError, EnvironmentAuthorizationError]),
+});
+
+const WsPrivacyGetStateRpc = Rpc.make(WS_METHODS.privacyGetState, {
+  payload: Schema.Struct({}),
+  success: PrivacyState,
+  error: Schema.Union([PrivacyGateError, EnvironmentAuthorizationError]),
+});
+
+const WsPrivacySetPolicyRpc = Rpc.make(WS_METHODS.privacySetPolicy, {
+  payload: PrivacyPolicy,
+  success: Schema.Struct({}),
+  error: Schema.Union([PrivacyGateError, EnvironmentAuthorizationError]),
+});
+
 const WsSecretsStorePastedRpc = Rpc.make(WS_METHODS.secretsStorePasted, {
   payload: SecretStorePastedInput,
   success: SecretStorePastedResult,
@@ -2926,6 +2954,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksRotateWebhookTokenRpc,
   WsSecretsAnswerRequestRpc,
   WsSecretsStorePastedRpc,
+  WsPrivacyCheckRpc,
+  WsPrivacyGetStateRpc,
+  WsPrivacySetPolicyRpc,
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,

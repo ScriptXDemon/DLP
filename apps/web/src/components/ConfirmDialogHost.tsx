@@ -67,6 +67,7 @@ export function ConfirmDialogHost() {
   const confirmVariant = state.status === "idle" ? "default" : state.variant;
   const focusConfirm = state.status !== "idle" && state.initialFocus === "confirm";
   const details = state.status === "idle" ? null : state.details;
+  const custom = state.status === "idle" ? undefined : state;
   const onCancel = () => queue.respond(state, false);
   const onConfirm = () => queue.respond(state, true);
 
@@ -82,8 +83,8 @@ export function ConfirmDialogHost() {
     >
       <AlertDialogPopup>
         <AlertDialogHeader className={details ? "shrink-0" : undefined}>
-          <AlertDialogTitle>{copy.title}</AlertDialogTitle>
-          {copy.description ? (
+          <AlertDialogTitle>{custom?.title ?? copy.title}</AlertDialogTitle>
+          {copy.description && !custom?.title ? (
             <AlertDialogDescription className="whitespace-pre-line">
               {copy.description}
             </AlertDialogDescription>
@@ -96,15 +97,15 @@ export function ConfirmDialogHost() {
         ) : null}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" />}>
-            <T>Cancel</T>
+            {custom?.cancelLabel ?? <T>Cancel</T>}
           </AlertDialogClose>
-          {focusConfirm && confirmVariant === "default" ? (
+          {custom?.confirmLabel === null ? null : focusConfirm && confirmVariant === "default" ? (
             <AlertDialogAction onClick={onConfirm}>
-              <T>Confirm</T>
+              {custom?.confirmLabel ?? <T>Confirm</T>}
             </AlertDialogAction>
           ) : (
             <Button variant={confirmVariant} onClick={onConfirm}>
-              <T>Confirm</T>
+              {custom?.confirmLabel ?? <T>Confirm</T>}
             </Button>
           )}
         </AlertDialogFooter>

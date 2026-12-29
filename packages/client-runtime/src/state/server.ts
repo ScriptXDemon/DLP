@@ -1727,6 +1727,14 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverGetProviderRuntimeModeLimits,
       staleTimeMs: 5_000,
     }),
+    privacyState: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:privacy-state",
+      tag: WS_METHODS.privacyGetState,
+    }),
+    setPrivacyPolicy: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:set-privacy-policy",
+      tag: WS_METHODS.privacySetPolicy,
+    }),
     traceDiagnostics: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:trace-diagnostics",
       tag: WS_METHODS.serverGetTraceDiagnostics,

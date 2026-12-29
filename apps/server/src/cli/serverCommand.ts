@@ -13,6 +13,7 @@ import * as CliError from "effect/cli/CliError";
 import { awaitServiceLauncherStop } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
 import { stopOnLauncherLoss } from "../launcherWatch.ts";
+import * as PrivacyGate from "../privacy/PrivacyGate.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { runServer } from "../serverStartup.ts";
 import * as AutomaticPort from "./automaticPort.ts";
@@ -68,6 +69,8 @@ const runServerCommand = Effect.fnUntraced(
           "Project paths cannot end in whitespace. Rename the folder or start T3 Code from another directory.",
       });
     }
+    // Before anything can spawn a provider, so every agent inherits the gate's proxy.
+    yield* PrivacyGate.start(config);
     const run = Effect.raceFirst(
       DatabaseMaintenance.withReclaimOnExit(
         config,
