@@ -1059,7 +1059,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         payload: {
           environment: lifecycleEnvironment,
           cwd: BENCH_WORKSPACE_ROOT,
-          projectName: "t3code",
+          projectName: "cordon",
           bootstrapStatus: "complete",
           bootstrapProjectId: BENCH_PROJECT_ID,
           bootstrapThreadId: STREAM_THREAD_ID,
@@ -2402,8 +2402,8 @@ it.live("enforces bidirectional RX+TX wire transfer benchmarks across real serve
 
     const fs = yield* FileSystem.FileSystem;
     const outputPaths = yield* Config.all({
-      report: Config.String("T3CODE_WIRE_BENCHMARK_REPORT_PATH").pipe(Config.withDefault("")),
-      result: Config.String("T3CODE_WIRE_BENCHMARK_RESULT_PATH").pipe(Config.withDefault("")),
+      report: Config.String("CORDON_WIRE_BENCHMARK_REPORT_PATH").pipe(Config.withDefault("")),
+      result: Config.String("CORDON_WIRE_BENCHMARK_RESULT_PATH").pipe(Config.withDefault("")),
     });
     if (outputPaths.report !== "") {
       yield* fs.writeFileString(outputPaths.report, markdown);

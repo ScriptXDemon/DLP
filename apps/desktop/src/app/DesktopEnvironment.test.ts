@@ -14,9 +14,9 @@ const defaultInput = {
   platform: "darwin",
   processArch: "arm64",
   appVersion: "0.0.22",
-  appPath: "/Applications/T3 Code.app/Contents/Resources/app.asar",
+  appPath: "/Applications/Cordon.app/Contents/Resources/app.asar",
   isPackaged: false,
-  resourcesPath: "/Applications/T3 Code.app/Contents/Resources",
+  resourcesPath: "/Applications/Cordon.app/Contents/Resources",
   runningUnderArm64Translation: false,
 } satisfies DesktopEnvironment.MakeDesktopEnvironmentInput;
 
@@ -69,16 +69,16 @@ describe("DesktopEnvironment", () => {
       );
       const production = yield* makeEnvironment();
 
-      assert.equal(development.stateDir, "/Users/alice/.t3/dev");
-      assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
+      assert.equal(development.stateDir, "/Users/alice/.cordon/dev");
+      assert.equal(production.stateDir, "/Users/alice/.cordon/userdata");
     }),
   );
 
   // regression: #67749
-  it.effect("expands a home-relative T3CODE_HOME the way the server does", () =>
+  it.effect("expands a home-relative CORDON_HOME the way the server does", () =>
     Effect.gen(function* () {
-      const nested = yield* makeEnvironment({}, { T3CODE_HOME: "~/t3-data" });
-      const bare = yield* makeEnvironment({}, { T3CODE_HOME: "~" });
+      const nested = yield* makeEnvironment({}, { CORDON_HOME: "~/t3-data" });
+      const bare = yield* makeEnvironment({}, { CORDON_HOME: "~" });
 
       assert.equal(nested.stateDir, "/Users/alice/t3-data/userdata");
       assert.equal(bare.stateDir, "/Users/alice/userdata");

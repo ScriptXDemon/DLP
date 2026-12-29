@@ -476,7 +476,7 @@ const T3_CONNECT_TROUBLESHOOTING_SECTIONS = [
   "this-device-cant-reach-t3-connect",
   "sign-in-account-or-link-problems",
   "the-clock-is-off",
-  "the-host-runs-an-older-t3-code",
+  "the-host-runs-an-older-cordon",
   "t3-connect-returned-an-error",
 ] as const;
 export type T3ConnectTroubleshootingSection = (typeof T3_CONNECT_TROUBLESHOOTING_SECTIONS)[number];

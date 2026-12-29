@@ -1173,7 +1173,7 @@ describe("AntigravityAdapter client file system", () => {
         readTextFile: true,
         writeTextFile: false,
       });
-      assert.equal(attached.clientInfo?.name, "t3-code");
+      assert.equal(attached.clientInfo?.name, "cordon");
 
       const read = (
         filePath: string,
@@ -1372,10 +1372,10 @@ describe("AntigravityAdapter silent prompts", () => {
             yield* ctrl.emitSessionUpdate(
               normalizeAntigravitySessionUpdate({
                 sessionId: SESSION_ID,
-                update: u.msg("The README describes T3 Code."),
+                update: u.msg("The README describes Cordon."),
               }).update,
             );
-            yield* profile.appendStep(15, 3, "The README describes T3 Code.");
+            yield* profile.appendStep(15, 3, "The README describes Cordon.");
             yield* Deferred.succeed(replied, undefined);
             return yield* Effect.never;
           }),
@@ -1520,7 +1520,7 @@ describe("AntigravityAdapter html_render pages", () => {
       ] as const) {
         assert.deepEqual(
           tool(id),
-          { status, toolName: "t3-code.html_render", page: expectedPage, output },
+          { status, toolName: "cordon.html_render", page: expectedPage, output },
           id,
         );
       }

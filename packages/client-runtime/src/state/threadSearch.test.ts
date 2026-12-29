@@ -215,7 +215,7 @@ describe("searchThreadList", () => {
       },
     ];
     const result = searchThreadList(multiEnvThreads, "beebox auth", new Map(), now, {
-      projectTitleOf: () => "t3code",
+      projectTitleOf: () => "cordon",
       environmentLabelOf: (thread) => (thread.environmentId === envB ? "BeeBox" : "MacBook"),
     });
     expect(result.results.map((thread) => thread.id)).toEqual(["thread-remote"]);

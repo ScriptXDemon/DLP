@@ -123,11 +123,11 @@ export const piMcpConfig = {
   FILE_CHANGE_TOOLS: PI_FILE_CHANGE_TOOLS,
 };
 
-declare const __T3CODE_PI_MCP_EXTENSION__: string;
+declare const __CORDON_PI_MCP_EXTENSION__: string;
 
 const extension =
-  typeof __T3CODE_PI_MCP_EXTENSION__ === "string"
-    ? __T3CODE_PI_MCP_EXTENSION__
+  typeof __CORDON_PI_MCP_EXTENSION__ === "string"
+    ? __CORDON_PI_MCP_EXTENSION__
     : NodeFS.readFileSync(new URL("./mcpExtension.ts", import.meta.url), "utf8");
 
 // Pi loads this file from its cache and resolves its own dependencies.

@@ -105,8 +105,8 @@ const CLIENT_WIRE_CEILINGS = {
   "thread-link-lookups-per-message": 1,
 } as const;
 
-const CLIENT_WIRE_REPORT_PATH_ENV = "T3CODE_CLIENT_WIRE_BENCHMARK_REPORT_PATH";
-const CLIENT_WIRE_RESULT_PATH_ENV = "T3CODE_CLIENT_WIRE_BENCHMARK_RESULT_PATH";
+const CLIENT_WIRE_REPORT_PATH_ENV = "CORDON_CLIENT_WIRE_BENCHMARK_REPORT_PATH";
+const CLIENT_WIRE_RESULT_PATH_ENV = "CORDON_CLIENT_WIRE_BENCHMARK_RESULT_PATH";
 
 const ENV_ID = EnvironmentId.make("environment-wire-efficiency");
 const PROJECT_ID = ProjectId.make("project-wire-efficiency");

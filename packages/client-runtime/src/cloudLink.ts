@@ -340,7 +340,7 @@ const linkEnvironmentToCloud = Effect.fn("linkEnvironment.linkEnvironmentToCloud
   const { relayUrl, m } = host;
   if (!relayUrl) {
     return yield* new CloudEnvironmentLinkError({
-      message: m(msg`${{ name: "T3CODE_RELAY_URL" }} is not configured.`),
+      message: m(msg`${{ name: "CORDON_RELAY_URL" }} is not configured.`),
     });
   }
   const managedTunnelsEnabled = (input.mode ?? "managed") === "managed";

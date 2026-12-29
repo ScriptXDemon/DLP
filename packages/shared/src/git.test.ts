@@ -385,7 +385,7 @@ describe("formatGeneratedBranchName", () => {
     expect(
       formatGeneratedBranchName("feat/Add Search", {
         mode: "semantic",
-        prefix: "t3code",
+        prefix: "cordon",
         instructions: "",
       }),
     ).toBe("feat/add-search");

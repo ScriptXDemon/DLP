@@ -931,7 +931,7 @@ describe("sidebar rename", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    const proj = project("t3code");
+    const proj = project("cordon");
     const idle = threadShell(proj.id, 0);
     const other = threadShell(proj.id, 1);
     const running: EnvironmentThreadShell = {
@@ -1606,7 +1606,7 @@ describe("sidebar thread card layout", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-    const proj = project("t3code");
+    const proj = project("cordon");
     const workingWithSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
       id: ThreadId.make("thread-working-subagents"),
@@ -1716,7 +1716,7 @@ describe("sidebar thread group collapse", () => {
     window.localStorage.removeItem("t3code:sidebar:collapsed-groups");
     window.localStorage.setItem("t3code:sidebar:snoozed-expanded", "true");
 
-    const proj = project("t3code");
+    const proj = project("cordon");
     const group = { id: "shared-group", name: "Shared Group" };
     const thread = (id: string, snoozed: boolean) =>
       makeThreadFixture({

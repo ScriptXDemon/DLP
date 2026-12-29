@@ -1115,14 +1115,14 @@ describe("extractMcpToolCallIdentity", () => {
       sessionUpdate: "tool_call",
       toolCallId: "exec-f4591587-0754-4bb4-990b-f2767894ba93",
       kind: "execute",
-      title: "mcp.t3-code.orchestrator_capabilities",
+      title: "mcp.cordon.orchestrator_capabilities",
       status: "in_progress",
-      rawInput: { server: "t3-code", tool: "orchestrator_capabilities", arguments: {} },
+      rawInput: { server: "cordon", tool: "orchestrator_capabilities", arguments: {} },
       _meta: { is_mcp_tool_call: true },
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "orchestrator_capabilities",
     });
   });
@@ -1138,12 +1138,12 @@ describe("extractMcpToolCallIdentity", () => {
       status: "pending",
       rawInput: { path: "/tmp/demo.html", height: 720, title: "Demo" },
       _meta: {
-        fx: { toolCall: { internal: false, mcp: { server: "t3-code", tool: "html_render" } } },
+        fx: { toolCall: { internal: false, mcp: { server: "cordon", tool: "html_render" } } },
       },
     } as EffectAcpSchema.SessionNotification["update"]);
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "html_render",
     });
   });
@@ -1161,7 +1161,7 @@ describe("extractMcpToolCallIdentity", () => {
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "html_render",
       input: { title: "GenUI test card", height: 97, html: "<div>hi</div>" },
     });
@@ -1181,12 +1181,12 @@ describe("extractMcpToolCallIdentity", () => {
         name: "html_render",
       },
       _meta: {
-        fx: { toolCall: { internal: false, mcp: { server: "t3-code", tool: "tool_call" } } },
+        fx: { toolCall: { internal: false, mcp: { server: "cordon", tool: "tool_call" } } },
       },
     } as EffectAcpSchema.SessionNotification["update"]);
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "html_render",
       input: { height: 109, title: "Counter Demo 2", path: "/tmp/demo2.html" },
     });
@@ -1225,11 +1225,11 @@ describe("extractMcpToolCallIdentity", () => {
 
     const call = '"$T3_ACP_MCP_NODE" acp-mcp-call';
     const page = { path: "/tmp/p.html" };
-    const render = { server: "t3-code", tool: "html_render" };
+    const render = { server: "cordon", tool: "html_render" };
     const rows: ReadonlyArray<readonly [string, unknown]> = [
       [
         '/usr/bin/node /srv/t3/bin.ts acp-mcp-call delegate_task {"task":"x"}',
-        { server: "t3-code", tool: "delegate_task", input: { task: "x" } },
+        { server: "cordon", tool: "delegate_task", input: { task: "x" } },
       ],
       [`${call} html_render - <<'EOF'\n{"path":"/tmp/p.html"}\nEOF`, { ...render, input: page }],
       [
@@ -1247,7 +1247,7 @@ describe("extractMcpToolCallIdentity", () => {
       ],
       [
         `${call} orchestrator_capabilities '{}'\n${call} html_render '{}'`,
-        { server: "t3-code", tool: "orchestrator_capabilities", input: {} },
+        { server: "cordon", tool: "orchestrator_capabilities", input: {} },
       ],
       [
         `cat > p.html <<'END-HTML'\n<p>hi</p>\nEND-HTML\n${call} html_render '{"path":"p.html"}'`,
@@ -1294,7 +1294,7 @@ describe("extractMcpToolCallIdentity", () => {
 
     expect(toolCall.title).toBe("Ran command");
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "orchestrator_capabilities",
       input: {},
     });
@@ -1302,10 +1302,10 @@ describe("extractMcpToolCallIdentity", () => {
 
   it("recovers T3 identity across the registry agents' naming conventions", () => {
     for (const title of [
-      "t3-code___delegate_task",
+      "cordon___delegate_task",
       "t3-code-delegate_task",
       'mcp__t3_code__delegate_task: {"mode":"async"}',
-      't3-code__delegate_task: {"mode":"async"}',
+      'cordon__delegate_task: {"mode":"async"}',
       "delegate_task_t3-code",
       "t3-code/delegate_task",
       "delegate_task",
@@ -1326,7 +1326,7 @@ describe("extractMcpToolCallIdentity", () => {
         status: "pending",
       });
       expect(extractMcpToolCallIdentity(toolCall), title).toEqual({
-        server: "t3-code",
+        server: "cordon",
         tool: "delegate_task",
       });
     }
@@ -1346,7 +1346,7 @@ describe("extractMcpToolCallIdentity", () => {
         }),
       ),
     ).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "html_render",
       input: htmlArgs,
     });
@@ -1360,7 +1360,7 @@ describe("extractMcpToolCallIdentity", () => {
           title: "Running tool_call",
           status: "pending",
           rawInput: {
-            server: "t3-code",
+            server: "cordon",
             tool: "tool_call",
             arguments: { name: "t3_thread_read", arguments: { threadId: "thread-1" } },
           },
@@ -1368,7 +1368,7 @@ describe("extractMcpToolCallIdentity", () => {
         }),
       ),
     ).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "t3_thread_read",
       input: { threadId: "thread-1" },
     });
@@ -1380,16 +1380,16 @@ describe("extractMcpToolCallIdentity", () => {
           sessionUpdate: "tool_call_update",
           toolCallId: "toolu_015qVT6pRqPiJ5Q9ajFsmvjB",
           kind: "other",
-          title: "t3-code__tool_call",
+          title: "cordon__tool_call",
           rawInput: {
             variant: "UseTool",
-            tool_name: "t3-code__tool_call",
+            tool_name: "cordon__tool_call",
             tool_input: { name: "html_render", arguments: htmlArgs },
           },
         }),
       ),
     ).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "html_render",
       input: htmlArgs,
     });
@@ -1417,9 +1417,9 @@ describe("extractMcpToolCallIdentity", () => {
         kind: "other",
         title: `@t3-code/${tool}`,
         status: "pending",
-        rawInput: { tool_id: `t3-code::${tool}`, arguments: { threadId: "thread-1" } },
+        rawInput: { tool_id: `cordon::${tool}`, arguments: { threadId: "thread-1" } },
       });
-      expect(extractMcpToolCallIdentity(toolCall), tool).toEqual({ server: "t3-code", tool });
+      expect(extractMcpToolCallIdentity(toolCall), tool).toEqual({ server: "cordon", tool });
     }
   });
 
@@ -1464,7 +1464,7 @@ describe("extractMcpToolCallIdentity", () => {
       title: "MCP Tool tool_call",
       status: "completed",
       rawInput: {
-        ServerName: "t3-code",
+        ServerName: "cordon",
         ToolName: "tool_call",
         Arguments: {
           name: "html_render",
@@ -1474,7 +1474,7 @@ describe("extractMcpToolCallIdentity", () => {
     });
 
     expect(extractMcpToolCallIdentity(toolCall)).toEqual({
-      server: "t3-code",
+      server: "cordon",
       tool: "html_render",
       input: { title: "Chart", html: "<p>hi</p>", height: 240 },
     });

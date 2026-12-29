@@ -62,12 +62,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
           const child = NodeChildProcess.spawn("sh", [installer], {
             env: {
               ...process.env,
-              T3CODE_VERSION: "",
-              T3CODE_CHANNEL: channel,
-              T3CODE_HOME: NodePath.join(root, "home"),
-              T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
+              CORDON_VERSION: "",
+              CORDON_CHANNEL: channel,
+              CORDON_HOME: NodePath.join(root, "home"),
+              CORDON_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
               // A wrong version must fail here instead of downloading a real release.
-              T3CODE_RELEASE_BASE_URL: origin,
+              CORDON_RELEASE_BASE_URL: origin,
             },
             stdio: ["ignore", "pipe", "pipe"],
           });
@@ -79,7 +79,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chan
         },
       );
       expect(code, output).toBe(0);
-      expect(output).toContain(`Installed T3 Code ${version}`);
+      expect(output).toContain(`Installed Cordon ${version}`);
     } finally {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -111,11 +111,11 @@ async function installOver(input: {
     ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
     env: {
       ...process.env,
-      T3CODE_CHANNEL: "",
-      T3CODE_VERSION: "1.2.3",
-      T3CODE_HOME: input.home,
-      T3CODE_INSTALL_BIN_DIR: input.binDir,
-      T3CODE_RELEASE_BASE_URL: "http://127.0.0.1:9",
+      CORDON_CHANNEL: "",
+      CORDON_VERSION: "1.2.3",
+      CORDON_HOME: input.home,
+      CORDON_INSTALL_BIN_DIR: input.binDir,
+      CORDON_RELEASE_BASE_URL: "http://127.0.0.1:9",
       ...input.env,
     },
   });
@@ -164,7 +164,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh t3 
         NodePath.join(home, "runtime/versions/1.0.0/helper"),
       );
 
-      // An upgrade over an older version's link, written through a symlinked T3 home.
+      // An upgrade over an older version's link, written through a symlinked Cordon home.
       await NodeFSP.rm(link);
       await NodeFSP.symlink(NodePath.join(home, "runtime/versions/1.0.0/t3"), link);
       await NodeFSP.symlink(home, NodePath.join(root, "alias"));
@@ -200,7 +200,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh t3 
         env: { HOME: root, PATH: `${binDir}/:/usr/bin:/bin` },
       });
       expect(slashed.code, slashed.output).toBe(0);
-      expect(slashed.output).toContain("Run t3 to use T3 Code here");
+      expect(slashed.output).toContain("Run t3 to use Cordon here");
 
       // A relative folder is made absolute, so the PATH command never follows the working directory.
       const relative = await installOver({
@@ -237,7 +237,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh t3 
   });
 
   // regression: #67749
-  it("expands a home-relative T3CODE_HOME the way the server does", async () => {
+  it("expands a home-relative CORDON_HOME the way the server does", async () => {
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-tilde-"));
     try {
       const cwd = NodePath.join(root, "cwd");
@@ -248,7 +248,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("install.sh t3 
         home: NodePath.join(root, "t3-data"),
         binDir,
         cwd,
-        env: { HOME: root, T3CODE_HOME: "~/t3-data" },
+        env: { HOME: root, CORDON_HOME: "~/t3-data" },
       });
       expect(installed.code, installed.output).toBe(0);
       expect(await NodeFSP.readFile(NodePath.join(binDir, "t3"), "utf8")).toBe(
@@ -287,7 +287,7 @@ echo 'v1.2.4-nightly.20261226.1'
 
       const env = {
         HOME: root,
-        T3CODE_VERSION: "",
+        CORDON_VERSION: "",
         PATH: `${tools}:/usr/bin:/bin`,
         FORCE_COLOR: "1",
         NO_COLOR: "",
@@ -301,7 +301,7 @@ echo 'v1.2.4-nightly.20261226.1'
         script: "install.sh",
         home,
         binDir,
-        env: { ...env, T3CODE_CHANNEL: "stable" },
+        env: { ...env, CORDON_CHANNEL: "stable" },
       });
       expect(await NodeFSP.readFile(link, "utf8"), chosen.output).toBe(
         launcherScript(NodePath.join(chosen.target, "t3")),
@@ -326,7 +326,7 @@ echo 'v1.2.4-nightly.20261226.1'
 
 describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 t3 command", () => {
   // regression: #67749
-  it("expands a home-relative T3CODE_HOME the way the server does", async () => {
+  it("expands a home-relative CORDON_HOME the way the server does", async () => {
     // PowerShell takes its home folder from the account, so the test home has to be inside it.
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.homedir(), "t3-install-tilde-"));
     try {
@@ -338,7 +338,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 t3
         home: NodePath.join(root, "t3-data"),
         binDir,
         cwd,
-        env: { T3CODE_HOME: `~/${NodePath.basename(root)}/t3-data` },
+        env: { CORDON_HOME: `~/${NodePath.basename(root)}/t3-data` },
       });
       expect(installed.code, installed.output).toBe(0);
       expect(await NodeFSP.readFile(NodePath.join(binDir, "t3.cmd"), "utf8")).toContain(
@@ -354,12 +354,12 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 t3
     const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-install-ps1-"));
     try {
       // Windows PowerShell 5.1 reads files as ANSI by default and expands wildcards in paths.
-      const home = NodePath.join(root, "José", ".t3");
+      const home = NodePath.join(root, "José", ".cordon");
       const binDir = NodePath.join(root, "bin[t3]");
       const shim = NodePath.join(binDir, "t3.cmd");
       await NodeFSP.mkdir(binDir, { recursive: true });
 
-      const desktopShim = '@echo off\r\n"C:\\Program Files\\T3 Code\\T3 Code.exe" "x" %*\r\n';
+      const desktopShim = '@echo off\r\n"C:\\Program Files\\Cordon\\Cordon.exe" "x" %*\r\n';
       await NodeFSP.writeFile(shim, desktopShim);
       const foreign = await installOver({ script: "install.ps1", home, binDir });
       expect(foreign.code).not.toBe(0);
@@ -367,7 +367,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 t3
       expect(await NodeFSP.readFile(shim, "utf8")).toBe(desktopShim);
 
       // A hand-edited wrapper may set its own environment; replacing it would drop that.
-      const edited = `@echo off\r\nset "T3CODE_HOME=D:\\other"\r\n"${NodePath.join(home, "runtime", "versions", "1.0.0", "t3.exe")}" %*`;
+      const edited = `@echo off\r\nset "CORDON_HOME=D:\\other"\r\n"${NodePath.join(home, "runtime", "versions", "1.0.0", "t3.exe")}" %*`;
       await NodeFSP.writeFile(shim, edited, "utf8");
       const wrapper = await installOver({ script: "install.ps1", home, binDir });
       expect(wrapper.code).not.toBe(0);
@@ -416,7 +416,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 t3
         env: { [pathKey]: `${binDir}\\;${process.env[pathKey] ?? ""}` },
       });
       expect(slashed.code, slashed.output).toBe(0);
-      expect(slashed.output).toContain("to use T3 Code here");
+      expect(slashed.output).toContain("to use Cordon here");
       // The same when the install folder itself is given with a trailing separator.
       const bothSlashed = await installOver({
         script: "install.ps1",
@@ -425,7 +425,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "win32")("install.ps1 t3
         env: { [pathKey]: `${binDir}\\;${process.env[pathKey] ?? ""}` },
       });
       expect(bothSlashed.code, bothSlashed.output).toBe(0);
-      expect(bothSlashed.output).toContain("to use T3 Code here");
+      expect(bothSlashed.output).toContain("to use Cordon here");
     } finally {
       await NodeFSP.rm(root, { recursive: true, force: true });
     }
@@ -520,10 +520,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer arch
                   env: {
                     ...process.env,
                     PATH: tools,
-                    T3CODE_VERSION: version,
-                    T3CODE_HOME: home,
-                    T3CODE_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
-                    T3CODE_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
+                    CORDON_VERSION: version,
+                    CORDON_HOME: home,
+                    CORDON_INSTALL_BIN_DIR: NodePath.join(root, "bin"),
+                    CORDON_RELEASE_BASE_URL: `http://127.0.0.1:${address.port}`,
                   },
                   stdio: ["ignore", "pipe", "pipe"],
                 },
@@ -549,7 +549,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer arch
           } else {
             expect(code).not.toBe(0);
             expect(output).toContain("checksum mismatch");
-            expect(output).not.toContain("Installed T3 Code");
+            expect(output).not.toContain("Installed Cordon");
             expect(await NodeFSP.readdir(versions)).toEqual([]);
           }
         } finally {

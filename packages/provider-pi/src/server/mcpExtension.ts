@@ -346,7 +346,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     )
       return;
     ctx.ui.notify(
-      `Pi did not load project settings, extensions, skills, prompts, MCP servers or system prompt files for ${ctx.cwd} because the folder is not trusted. To load them, run the configured Pi binary there with the same PI_CODING_AGENT_DIR (if set), trust the folder or its parent with /trust, then start a new thread in that same worktree. To trust every project, add --approve to Pi's launch arguments in T3 Code settings; to keep them off without this notice, add --no-approve.`,
+      `Pi did not load project settings, extensions, skills, prompts, MCP servers or system prompt files for ${ctx.cwd} because the folder is not trusted. To load them, run the configured Pi binary there with the same PI_CODING_AGENT_DIR (if set), trust the folder or its parent with /trust, then start a new thread in that same worktree. To trust every project, add --approve to Pi's launch arguments in Cordon settings; to keep them off without this notice, add --no-approve.`,
       "warning",
     );
   });
@@ -355,7 +355,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // next input only, and only if no other extension changed its length, or it could hide a skill.
   let inlineContext: { length: number; promptLength: number } | undefined;
   pi.registerCommand(piMcpConfig.INLINE_CONTEXT_COMMAND, {
-    description: "Tell T3 Code's skill loader how much of the next prompt is earlier conversation",
+    description: "Tell Cordon's skill loader how much of the next prompt is earlier conversation",
     handler: async (args) => {
       const [length = 0, promptLength = 0] = args.trim().split(" ").map(Number);
       inlineContext = { length, promptLength };
@@ -406,7 +406,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // Only a tier the active model offers is sent; Standard sends none.
   let serviceTier: string | undefined;
   pi.registerCommand(piMcpConfig.SERVICE_TIER_COMMAND, {
-    description: "Set the service tier T3 Code sends with provider requests",
+    description: "Set the service tier Cordon sends with provider requests",
     handler: async (args) => {
       serviceTier = args.trim() || undefined;
     },
@@ -449,7 +449,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     if (event.reason === "reload") invalidateCompaction(undefined, ctx);
   });
   pi.registerCommand(piMcpConfig.COMPACTION_POINT_COMMAND, {
-    description: "Report where Pi compacts, for T3 Code's background compaction",
+    description: "Report where Pi compacts, for Cordon's background compaction",
     handler: async (args, ctx) => {
       reportsCompactionPoint = args.trim() !== "off";
       if (reportsCompactionPoint) reportCompactionPoint(ctx.model, ctx);
@@ -468,7 +468,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   };
   let preparedCompaction: PreparedCompaction | undefined;
   pi.registerCommand(piMcpConfig.PREPARED_COMPACTION_COMMAND, {
-    description: "Hand Pi a compaction T3 Code prepared on a copy of this session",
+    description: "Hand Pi a compaction Cordon prepared on a copy of this session",
     handler: async (args) => {
       const encoded = args.trim();
       preparedCompaction = encoded
@@ -654,7 +654,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       ctx.signal === undefined ? {} : { signal: ctx.signal },
     );
     if (!approved) {
-      return { block: true, reason: `${event.toolName} was declined in T3 Code.` };
+      return { block: true, reason: `${event.toolName} was declined in Cordon.` };
     }
   });
 
@@ -663,7 +663,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   if (endpoint === undefined || token === undefined) {
     pi.on("session_start", async (_event, ctx) => {
       ctx.ui.notify(
-        "t3-code MCP unavailable: T3_MCP_URL or T3_MCP_BEARER_TOKEN is missing.",
+        "cordon MCP unavailable: T3_MCP_URL or T3_MCP_BEARER_TOKEN is missing.",
         "warning",
       );
     });
@@ -753,7 +753,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
             return {
               content,
               ...(result === undefined ? {} : { structuredContent: mcpScriptResult(result) }),
-              details: { server: "t3-code", tool: name },
+              details: { server: "cordon", tool: name },
               ...(isMcpToolError(result) ? { isError: true } : {}),
             };
           },
@@ -848,7 +848,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       await ensureStarted();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      ctx.ui.notify(`t3-code MCP unavailable: ${message}`, "warning");
+      ctx.ui.notify(`cordon MCP unavailable: ${message}`, "warning");
     }
   });
 
@@ -870,7 +870,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       event.systemPromptOptions?.forceSystemPrompt === undefined
     ) {
       // A full prompt override bypasses Pi's later section rendering.
-      sections.t3_code_orchestration = instructions;
+      sections.cordon_orchestration = instructions;
       return undefined;
     }
     return { systemPrompt: event.systemPrompt + "\n\n" + instructions };

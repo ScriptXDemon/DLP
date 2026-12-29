@@ -38,7 +38,7 @@ const makeEnvironment = (path: Path.Path, overrides: Record<string, unknown> = {
     platform: "linux",
     isPackaged: true,
     isDevelopment: false,
-    displayName: "T3 Code (Alpha)",
+    displayName: "Cordon (Alpha)",
     linuxDesktopEntryName: "com.t3tools.T3Code.desktop",
     linuxApplicationsDir: "/home/alice/.local/share/applications",
     desktopLauncherPath: Option.none(),
@@ -213,9 +213,9 @@ describe("DesktopLinuxUrlHandler", () => {
     for (const dir of ["/home/alice/Applications", '/home/al ice/My "100%" $Apps\\x']) {
       const previous = dir + "/" + from;
       const previousEntry = DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
-        displayName: "T3 Code (Beta)",
+        displayName: "Cordon (Beta)",
         execTarget: previous,
-        scheme: "t3code",
+        scheme: "cordon",
       });
       assert.equal(
         DesktopLinuxUrlHandler.replacedVersionedAppImagePath({
@@ -264,7 +264,7 @@ describe("DesktopLinuxUrlHandler", () => {
       yield* runRegister(recorded, { existingHandler: "" });
 
       assert.equal(recorded.files[0]?.content, CURRENT_HANDLER);
-      assert.notInclude(CURRENT_HANDLER, "T3CODE_HOME");
+      assert.notInclude(CURRENT_HANDLER, "CORDON_HOME");
       assert.deepEqual(recorded.renames, [{ from: recorded.files[0]?.path, to: HANDLER_PATH }]);
       assert.include(recorded.files[1]?.content, `Exec=${HANDLER_PATH} %U`);
 
@@ -275,7 +275,7 @@ describe("DesktopLinuxUrlHandler", () => {
       });
       assert.include(
         refreshed.files[0]?.content,
-        `[ -n "$T3CODE_HOME" ] || export T3CODE_HOME='/home/alice/T3'"'"'s $HOME'`,
+        `[ -n "$CORDON_HOME" ] || export CORDON_HOME='/home/alice/T3'"'"'s $HOME'`,
       );
       assert.deepEqual(refreshed.renames, [{ from: refreshed.files[0]?.path, to: HANDLER_PATH }]);
     });
@@ -290,9 +290,9 @@ describe("DesktopLinuxUrlHandler", () => {
       assert.include(
         recorded.files[0]?.content,
         DesktopLinuxUrlHandler.renderUrlHandlerDesktopEntry({
-          displayName: "T3 Code (Alpha)",
+          displayName: "Cordon (Alpha)",
           execTarget: process.execPath,
-          scheme: "t3code",
+          scheme: "cordon",
           iconPath: "/home/alice/.local/share/icons/com.t3tools.T3Code.desktop.png",
         }),
       );
@@ -304,7 +304,7 @@ describe("DesktopLinuxUrlHandler", () => {
     const execPath = process.execPath;
 
     return Effect.gen(function* () {
-      process.execPath = "/opt/T3 Code (Beta)/t3code";
+      process.execPath = "/opt/Cordon (Beta)/t3code";
       yield* runRegister(recorded, { environment: { appImagePath: Option.none() } });
 
       // xdg-open's generic path takes the first Exec word without unquoting it.

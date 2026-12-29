@@ -229,23 +229,23 @@ describe("scoreThreadSearch", () => {
         thread("Diagnose Connect provisioning failures", {
           ...busy,
           branch: "t3/diagnose-connect",
-          projectTitle: "t3code",
+          projectTitle: "cordon",
         }),
-        thread("T3 Connect Tunnel Lifecycle Review", { projectTitle: "t3code" }),
+        thread("T3 Connect Tunnel Lifecycle Review", { projectTitle: "cordon" }),
       ])[0],
     ).toBe("T3 Connect Tunnel Lifecycle Review");
     expect(
-      rankTitles("t3code", [
-        thread("Fix sidebar lag", { ...busy, projectTitle: "t3code", branch: "t3code/sidebar" }),
-        thread("T3 Code vs Gemini Token Volume", { projectTitle: "slophouse" }),
+      rankTitles("cordon", [
+        thread("Fix sidebar lag", { ...busy, projectTitle: "cordon", branch: "t3code/sidebar" }),
+        thread("Cordon vs Gemini Token Volume", { projectTitle: "slophouse" }),
       ])[0],
-    ).toBe("T3 Code vs Gemini Token Volume");
+    ).toBe("Cordon vs Gemini Token Volume");
   });
 
   it("matches pull request numbers, branches, and projects with every token somewhere", () => {
     const subject = thread("Trim model lists", {
       branch: "t3/trim-mcp-models",
-      projectTitle: "t3code",
+      projectTitle: "cordon",
       pullRequests: [{ number: 22889, title: "Smaller MCP payloads" }],
     });
     for (const query of ["#22889", "22889", "trim mcp", "payloads t3code", "models trim"]) {
@@ -710,7 +710,7 @@ describe("lifecycle, automated-thread demotion, and project path helpers", () =>
   it("trims home directory prefixes from project search paths without leaking usernames or dropping middle folders", () => {
     expect(projectSearchPathTerm("/Users/theo/code/t3code")).toBe("code/t3code");
     expect(projectSearchPathTerm("/Users/theo")).toBe("");
-    expect(projectSearchPathTerm("/home/theo/t3code")).toBe("t3code");
+    expect(projectSearchPathTerm("/home/theo/t3code")).toBe("cordon");
     expect(projectSearchPathTerm("/home/theo")).toBe("");
     expect(projectSearchPathTerm("/var/home/theo/app")).toBe("app");
     expect(projectSearchPathTerm("/mnt/c/Users/theo/app")).toBe("app");

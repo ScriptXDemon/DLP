@@ -32,8 +32,8 @@ const layerEnvironment = (input: {
       Layer.mergeAll(
         NodeServices.layer,
         DesktopConfig.layerTest({
-          T3CODE_HOME: input.baseDir,
-          T3CODE_MODE: "desktop",
+          CORDON_HOME: input.baseDir,
+          CORDON_MODE: "desktop",
         }),
       ),
     ),

@@ -199,7 +199,7 @@ export const prepareClaudeStdio = Effect.fn("ClaudeAdapter.prepareStdio")(
         ...source.environment,
         CLAUDE_CODE_SESSION_ID: options.sessionId ?? options.resume,
         ...mcpServerVariableRecord(transport.env),
-        ...(input.cliMarker && { T3CODE_CLAUDE_CLI: input.cliMarker }),
+        ...(input.cliMarker && { CORDON_CLAUDE_CLI: input.cliMarker }),
       };
       const command = yield* resolveSpawnCommand(transport.command, transport.args, {
         env: environment,

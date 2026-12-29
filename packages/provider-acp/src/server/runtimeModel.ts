@@ -1005,7 +1005,7 @@ function unwrapT3ToolCallProxy(
   }
   const delegatedInput = isRecord(innerRaw?.arguments) ? innerRaw.arguments : {};
   return {
-    server: "t3-code",
+    server: "cordon",
     tool: delegated,
     input: delegatedInput,
   };
@@ -1062,7 +1062,7 @@ export function extractMcpToolCallIdentity(
       metaToolName.endsWith(`_${T3_MCP_TOOL_CALL_PROXY}`) ||
       metaToolName.endsWith(`.${T3_MCP_TOOL_CALL_PROXY}`)
     ) {
-      return unwrapT3ToolCallProxy({ server: "t3-code", tool: T3_MCP_TOOL_CALL_PROXY }, rawInput);
+      return unwrapT3ToolCallProxy({ server: "cordon", tool: T3_MCP_TOOL_CALL_PROXY }, rawInput);
     }
     for (const knownTool of T3_MCP_TOOL_NAMES) {
       const boundary = metaToolName.length - knownTool.length - 1;
@@ -1072,7 +1072,7 @@ export function extractMcpToolCallIdentity(
           boundary >= 0 &&
           !/[A-Za-z0-9]/.test(metaToolName.charAt(boundary)))
       ) {
-        return { server: "t3-code", tool: knownTool };
+        return { server: "cordon", tool: knownTool };
       }
     }
   }
@@ -1097,7 +1097,7 @@ export function extractMcpToolCallIdentity(
     const deviceTool = T3_MCP_TITLE_CALL.exec(devicePath.slice("xd://".length))?.groups?.tool;
     if (deviceTool !== undefined && T3_MCP_TOOL_NAMES.has(deviceTool)) {
       const input = acpMcpFallbackInput(rawInput.content);
-      return { server: "t3-code", tool: deviceTool, ...(input === undefined ? {} : { input }) };
+      return { server: "cordon", tool: deviceTool, ...(input === undefined ? {} : { input }) };
     }
   }
   // Agents may expose MCP tools as shell commands named after the tool (`mcp__t3_code_<tool> args`);
@@ -1109,12 +1109,12 @@ export function extractMcpToolCallIdentity(
       const proxied = T3_MCP_COMMAND_PROXY_ARGS.exec(commandCall.args ?? "")?.groups;
       const input = acpMcpFallbackInput(proxied?.arguments);
       return unwrapT3ToolCallProxy(
-        { server: "t3-code", tool: T3_MCP_TOOL_CALL_PROXY },
+        { server: "cordon", tool: T3_MCP_TOOL_CALL_PROXY },
         { name: proxied?.name, ...(input === undefined ? {} : { arguments: input }) },
       );
     }
     if (commandTool !== undefined && T3_MCP_TOOL_NAMES.has(commandTool)) {
-      return { server: "t3-code", tool: commandTool };
+      return { server: "cordon", tool: commandTool };
     }
   }
   const candidates = [
@@ -1134,19 +1134,19 @@ export function extractMcpToolCallIdentity(
       /^editor_t3_?code_[0-9a-f]{8}$/.test(qualified[1]) &&
       T3_MCP_TOOL_NAMES.has(qualified[2])
     ) {
-      return { server: "t3-code", tool: qualified[2] };
+      return { server: "cordon", tool: qualified[2] };
     }
     if (qualified?.[1] && qualified[2] && !/^t3[-_ ]?code$/i.test(qualified[1]))
       return { server: qualified[1], tool: qualified[2] };
     const name = ANTIGRAVITY_TOOL_TITLE.exec(trimmed)?.groups?.name ?? trimmed;
     const qualifiedMatch = T3_MCP_TITLE_CALL.exec(name) ?? T3_MCP_TITLE_SUFFIX_CALL.exec(name);
     if (qualifiedMatch?.groups?.tool === T3_MCP_TOOL_CALL_PROXY) {
-      return unwrapT3ToolCallProxy({ server: "t3-code", tool: T3_MCP_TOOL_CALL_PROXY }, rawInput);
+      return unwrapT3ToolCallProxy({ server: "cordon", tool: T3_MCP_TOOL_CALL_PROXY }, rawInput);
     }
     const match = qualifiedMatch ?? T3_MCP_BARE_TITLE_CALL.exec(name);
     const candidateTool = match?.groups?.tool;
     if (candidateTool !== undefined && T3_MCP_TOOL_NAMES.has(candidateTool)) {
-      return { server: "t3-code", tool: candidateTool };
+      return { server: "cordon", tool: candidateTool };
     }
   }
   const commands = [
@@ -1193,7 +1193,7 @@ function acpMcpFallbackCall(command: string): AcpMcpToolCallIdentity | undefined
         acpMcpFallbackInput(args) ??
         acpMcpFallbackInput(args.split("\n", 1)[0]) ??
         acpMcpFallbackInput(stdin.slice(0, stdinEnd === -1 ? undefined : stdinEnd).join("\n"));
-      return { server: "t3-code", tool, ...(input === undefined ? {} : { input }) };
+      return { server: "cordon", tool, ...(input === undefined ? {} : { input }) };
     }
   }
   return undefined;

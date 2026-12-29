@@ -150,7 +150,7 @@ const wrapBoxThreads = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
           : Ref.get(linkSession).pipe(
               Effect.map((sessionId) => ({
                 ...thread,
-                linkOrigin: { sessionId, label: "T3 Code · Laptop" },
+                linkOrigin: { sessionId, label: "Cordon · Laptop" },
               })),
             );
       return ThreadManagement.ThreadManagementService.of({
@@ -388,7 +388,7 @@ const seedBoxState = Layer.effectDiscard(
       type: "project.created",
       payload: {
         projectId: boxProject,
-        title: "t3code",
+        title: "cordon",
         workspaceRoot: "/box/t3code",
         defaultModelSelection: null,
         scripts: [],
@@ -509,7 +509,7 @@ const seedLaptopThreads = Layer.effectDiscard(
           runtimeMode: "full-access",
         }),
         // Work another environment's link started on this laptop.
-        linkOrigin: { sessionId: "session:desk", label: "T3 Code · Desk" },
+        linkOrigin: { sessionId: "session:desk", label: "Cordon · Desk" },
       },
     ];
     yield* eventSink.write({
@@ -682,7 +682,7 @@ it.effect("an agent here works on a linked environment's threads within its own 
         environmentId: box.environmentId,
       });
       expect(projects.structuredContent).toEqual({
-        projects: [{ id: boxProject, title: "t3code", workspaceRoot: "/box/t3code" }],
+        projects: [{ id: boxProject, title: "cordon", workspaceRoot: "/box/t3code" }],
         nextCursor: null,
       });
       expect(JSON.stringify(threads.structuredContent)).not.toMatch(
@@ -927,7 +927,7 @@ it.effect("brings a repository to a linked environment, only through full access
     Effect.gen(function* () {
       const { a, b, seen } = yield* setupLinked("full-access");
       const clone = { repository: "pingdotgg/t3code", destinationPath: "/home/box/t3code" };
-      const register = { title: "t3code", workspaceRoot: "/home/box/t3code" };
+      const register = { title: "cordon", workspaceRoot: "/home/box/t3code" };
 
       const cloned = yield* a.call("thread:laptop-full", "t3_project_clone", {
         environmentId: box.environmentId,

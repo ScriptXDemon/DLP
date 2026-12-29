@@ -390,7 +390,7 @@ const dirModels = (dir: string) =>
     { ...modelCatalog, location: { directory: dir } },
   );
 const instructionsPut = (sessionID: string, value = "<any>") =>
-  req("session.instructions.entry.put", { sessionID, key: "t3-code", value });
+  req("session.instructions.entry.put", { sessionID, key: "cordon", value });
 const withInstructions = (
   entries: ReadonlyArray<ProviderReplayEntry>,
 ): ReadonlyArray<ProviderReplayEntry> => {
@@ -1922,7 +1922,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       }),
   );
 
-  it.effect("gives native subagents T3 Code's instructions without the thread's model", () =>
+  it.effect("gives native subagents Cordon's instructions without the thread's model", () =>
     Effect.gen(function* () {
       const forSubagents = buildRuntimeInstructions({ harness: "OpenCode" });
       const { thread } = yield* openResumed([
@@ -1932,7 +1932,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
         returnedRunning("call-middle", MIDDLE),
         execStart(MIDDLE),
         ...subagentStart(MIDDLE, "call-deep", DEEP, "Deep", true, forSubagents),
-        // A child of a session T3 Code does not own gets nothing.
+        // A child of a session Cordon does not own gets nothing.
         ev("session.created", childCreated(CHILD, { parentID: "ses_unowned" })),
         execOk(),
       ]);
@@ -2319,7 +2319,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       assert.equal(ended.status, "failed");
       assert.equal(
         ended.failure?.message,
-        "OpenCode is waiting on a request T3 Code couldn't answer.",
+        "OpenCode is waiting on a request Cordon couldn't answer.",
       );
       assert.equal(response._tag, s.outcome);
     }),
@@ -4566,7 +4566,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             reply("mcp.add", { status: 500, body: { message: "MCP unavailable" } }),
             ...req("session.instructions.entry.put", {
               sessionID: SESSION,
-              key: "t3-code",
+              key: "cordon",
               value: buildRuntimeInstructions({ harness: "OpenCode", model: bigPickle.model }),
             }),
             ...promptSeq(),
@@ -4623,7 +4623,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           ...listMcp(target.server, "failed"),
           ...req("session.instructions.entry.put", {
             sessionID: SESSION,
-            key: "t3-code",
+            key: "cordon",
             value: buildRuntimeInstructions({ harness: "OpenCode", model: bigPickle.model }),
           }),
           ...promptSeq(),
@@ -4786,7 +4786,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           ...req("mcp.connect", { server: uMcp("docs"), "location[directory]": WORK }),
           ...req("session.instructions.entry.put", {
             sessionID: SESSION,
-            key: "t3-code",
+            key: "cordon",
             value: "<any>",
           }),
           ...promptSeq(),
@@ -4878,7 +4878,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
             ...req("mcp.connect", target("gamma")),
             ...req("session.instructions.entry.put", {
               sessionID: SESSION,
-              key: "t3-code",
+              key: "cordon",
               value: "<any>",
             }),
             ...promptSeq(),
@@ -6038,7 +6038,7 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
         ...promptSeq("<any>", "msg_recorded_turn_a", SESSION),
         ...req("session.instructions.entry.put", {
           sessionID: OTHER,
-          key: "t3-code",
+          key: "cordon",
           value: "<any>",
         }),
         ...promptSeq("<any>", "msg_recorded_turn_b", OTHER),

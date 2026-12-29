@@ -2810,7 +2810,7 @@ describe("linked timeline resources", () => {
               runId,
               type: "dynamic_tool",
               status: failed ? "failed" : status,
-              toolName: "t3-code.delegate_task",
+              toolName: "cordon.delegate_task",
               input: { task: taskId === "b" ? "a" : taskId, role },
               ...(status === "completed"
                 ? {
@@ -2902,7 +2902,7 @@ describe("linked timeline resources", () => {
             runId,
             type: "dynamic_tool",
             status: "completed",
-            toolName: "t3-code.delegate_task",
+            toolName: "cordon.delegate_task",
             input: { task: taskId },
             output: { taskId },
           },

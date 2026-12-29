@@ -176,7 +176,7 @@ const repointWindowsShims = Effect.fn("cloud.service_launcher_client.repoint_win
       .pipe(Effect.orElseSucceed(() => versionsDir));
     const target = pinnedRuntimePaths(path, input.baseDir, input.targetVersion, "win32");
     const installBinDir =
-      environment["T3CODE_INSTALL_BIN_DIR"] ||
+      environment["CORDON_INSTALL_BIN_DIR"] ||
       (environment["USERPROFILE"]
         ? path.join(environment["USERPROFILE"], ".local", "bin")
         : undefined);
@@ -202,7 +202,7 @@ const repointWindowsShims = Effect.fn("cloud.service_launcher_client.repoint_win
         if (Option.isNone(contents)) return;
         const current = generatedWindowsShimTarget(contents.value);
         if (current === undefined) return;
-        // The installer may have reached the same T3 home through a junction.
+        // The installer may have reached the same Cordon home through a junction.
         if (
           !isVersionExecutable(path, versionsDir, current) &&
           !isVersionExecutable(
@@ -236,7 +236,7 @@ export const repointLaunchers = Effect.fn("cloud.service_launcher_client.repoint
     if (platform === "win32") return yield* repointWindowsShims(input);
     if (platform !== "linux" && platform !== "darwin") return;
     const installBinDir =
-      environment["T3CODE_INSTALL_BIN_DIR"] ||
+      environment["CORDON_INSTALL_BIN_DIR"] ||
       (environment["HOME"] ? path.join(environment["HOME"], ".local", "bin") : undefined);
     const candidates = new Set<string>();
     if (installBinDir !== undefined) candidates.add(path.join(installBinDir, "t3"));
@@ -300,7 +300,7 @@ export const repointLaunchers = Effect.fn("cloud.service_launcher_client.repoint
             ? path.resolve(path.dirname(launchedAs), linkTarget.value)
             : yield* readPosixLauncherTarget(launchedAs);
           if (current === undefined) return;
-          // The installer may have reached the same T3 home through a symlink.
+          // The installer may have reached the same Cordon home through a symlink.
           if (
             !launcherOwnsVersionsDir(path, versionsDir, current) &&
             !launcherOwnsVersionsDir(

@@ -37,7 +37,7 @@ const electronApp = await vi.hoisted(async () => {
   electronModule.exports = {
     app: {
       getVersion: () => "1.0.0",
-      getName: () => "T3 Code",
+      getName: () => "Cordon",
       isPackaged: true,
       relaunch: () => {
         state.relaunches += 1;
@@ -92,7 +92,7 @@ describe.skipIf(!electronApp.isLinux)("ElectronUpdater .deb install", () => {
       autoUpdater.logger = null;
       Object.assign(autoUpdater, {
         downloadedUpdateHelper: {
-          file: path.join(dir, "t3-code_1.0.1_amd64.deb"),
+          file: path.join(dir, "cordon_1.0.1_amd64.deb"),
           downloadedFileInfo: { isAdminRightsRequired: false },
         },
       });
@@ -125,7 +125,7 @@ describe.skipIf(!electronApp.isLinux)("ElectronUpdater .deb install", () => {
 
       assert.strictEqual(
         (yield* fileSystem.readFileString(installedPath)).trim(),
-        `-i ${path.join(dir, "t3-code_1.0.1_amd64.deb")}`,
+        `-i ${path.join(dir, "cordon_1.0.1_amd64.deb")}`,
       );
       assert.strictEqual(electronApp.relaunches, 1);
     }).pipe(Effect.provide([ElectronUpdater.layer, NodeServices.layer])),

@@ -37,7 +37,7 @@ it.each([1])("blocks legacy launcher protocol %i with exact recovery steps", (la
   const reason = result.status === "blocked" ? result.reason : "";
   expect(reason).toMatch(new RegExp(`\\b${launcherProtocol}\\b`));
   expect(reason).toMatch(new RegExp(`\\b${SERVICE_LAUNCHER_PROTOCOL}\\b`));
-  expect(reason).toContain("curl -fsSL https://t3.codes/install.sh | T3CODE_VERSION=9.8.7 sh");
+  expect(reason).toContain("curl -fsSL https://t3.codes/install.sh | CORDON_VERSION=9.8.7 sh");
   expect(reason).toContain("~/.local/bin/t3 service install");
   expect(reason).toContain("t3 --version");
   expect(reason).toContain("which -a t3");
@@ -114,9 +114,9 @@ it.each([
     {
       runningLauncherVersion: "0.1.17-nightly.20261217.6347",
       nextLauncherVersion: "0.1.18-nightly.20261223.6656",
-      restartCommand: "t3 service restart --base-dir /home/me/.t3",
+      restartCommand: "t3 service restart --base-dir /home/me/.cordon",
     },
-    "Run `t3 service restart --base-dir /home/me/.t3`",
+    "Run `t3 service restart --base-dir /home/me/.cordon`",
     true,
   ],
   [
@@ -124,7 +124,7 @@ it.each([
     {
       runningLauncherVersion: "0.1.17-nightly.20261217.6347",
       nextLauncherVersion: "0.1.17-nightly.20261217.6347",
-      restartCommand: "t3 service restart --base-dir /home/me/.t3",
+      restartCommand: "t3 service restart --base-dir /home/me/.cordon",
     },
     "The running t3@0.1.17-nightly.20261217.6347 service launcher cannot update safely.",
     true,
@@ -219,7 +219,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
       "`t3 update` in a T3 terminal, after an older launcher timed out",
       "ready",
       { ...launcher, update: timedOut },
-      { T3CODE_THREAD_ID: "thread-1" },
+      { CORDON_THREAD_ID: "thread-1" },
     ],
     ["`t3 update` in a plain shell", "ready", undefined, {}],
   ] as const)("an update of a small database asked for by %s is %s", ([, status, context, env]) =>
@@ -246,7 +246,7 @@ it.layer(NodeServices.layer)("service preflight database", (it) => {
 
   // The steps must back up and update the home the service serves, not the shell's default.
   it.effect.each([
-    ["a V1 server in the default home", ".t3", "state.sqlite"],
+    ["a V1 server in the default home", ".cordon", "state.sqlite"],
     ["a V2 server in another home", "t3-work", "statev2.sqlite"],
   ] as const)("the steps for %s name its database and home", ([, directory, file]) =>
     Effect.gen(function* () {

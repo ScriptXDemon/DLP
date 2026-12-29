@@ -766,7 +766,7 @@ describe("PiAdapter", () => {
         T3_MCP_URL: "http://127.0.0.1:43123/mcp",
         T3_MCP_BEARER_TOKEN: "secret-pi-token",
         T3_PI_RUNTIME_MODE: "full-access",
-        T3CODE_THREAD_ID: THREAD_ID,
+        CORDON_THREAD_ID: THREAD_ID,
       });
     }),
   );
@@ -1549,7 +1549,7 @@ describe("PiAdapter", () => {
         { type: "text", text: "first" },
         { type: "text", text: "second" },
       ];
-      const preview = { server: "t3-code", tool: "preview_snapshot" };
+      const preview = { server: "cordon", tool: "preview_snapshot" };
       const cases = [
         [
           "read",

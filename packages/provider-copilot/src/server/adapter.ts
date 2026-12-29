@@ -130,7 +130,7 @@ const CONSENT_OPTIONS = [
 
 // Copilot ends this with "update the plan based on this feedback and try again".
 const PLAN_REVIEW_FEEDBACK =
-  "The plan was submitted and the user will review it in T3 Code. It needs no changes now, so do not update or submit it again. Do not start on it. End your turn without calling more tools.";
+  "The plan was submitted and the user will review it in Cordon. It needs no changes now, so do not update or submit it again. Do not start on it. End your turn without calling more tools.";
 
 type RequestItem =
   | Pick<
@@ -667,7 +667,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
         ),
         ...workspaceEnvironment(input.runtimePolicy, options.environment),
         // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
-        T3CODE_THREAD_ID: input.threadId,
+        CORDON_THREAD_ID: input.threadId,
       };
       const client = yield* sdk
         .open({ binaryPath: options.binaryPath, environment, cwd, threadId: input.threadId })
@@ -2022,7 +2022,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
           // Experimental mode runs a repository's own Copilot extensions without asking.
           extensions: { requireRepositoryTrust: true },
           ...(autoTier === undefined ? {} : { github: { capi: { autoTier } } }),
-          clientName: "t3-code",
+          clientName: "cordon",
           workingDirectory: config.cwd,
           enableConfigDiscovery: true,
           systemMessage: { mode: "append", content: config.systemMessage },
@@ -2124,7 +2124,7 @@ export const makeCopilotAdapter = Effect.fn("makeCopilotAdapter")(function* (
             onElicitationRequest: async (
               request: CopilotElicitation,
             ): Promise<CopilotElicitationResult> => {
-              // T3 Code's own tools ask for approval this way, and only the user can give it.
+              // Cordon's own tools ask for approval this way, and only the user can give it.
               const own = await runPromise(
                 mcpSessions.findApprovalRequest(state.appThreadId, request.message),
               );

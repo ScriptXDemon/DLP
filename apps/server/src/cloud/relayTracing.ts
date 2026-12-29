@@ -28,7 +28,7 @@ export const allowedFor = (
   configuredTier?: TelemetryTier,
 ) =>
   policy?.limits?.telemetry !== false &&
-  env.T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING !== "1" &&
+  env.CORDON_DESKTOP_SHELL_DISCOVERY_PENDING !== "1" &&
   isRelayTracingEnabled(env, { configuredTier });
 
 /** Gives `set` the saved tier now and after each settings change. Unreadable settings read `off`. */

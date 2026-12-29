@@ -41,8 +41,8 @@ export const trialUnderLauncher = Effect.fn("cli.service_preflight.trial")(funct
   if (running === undefined && environment[AGENT_THREAD_ENV]) return undefined;
   const available = yield* HostProcess.AvailableMemoryBytes;
   const platform = yield* HostProcess.Platform;
-  // The server's database is in <T3 home>/userdata. Always pass --base-dir so an outside shell's
-  // T3CODE_HOME cannot redirect the update away from this service.
+  // The server's database is in <Cordon home>/userdata. Always pass --base-dir so an outside shell's
+  // CORDON_HOME cannot redirect the update away from this service.
   const path = yield* Path.Path;
   const baseDir = path.dirname(path.dirname(databasePath));
   const home = `--base-dir ${hostShellWord(platform, baseDir)}`;

@@ -190,7 +190,7 @@ const makeBaseTurnItems = (): ReadonlyArray<OrchestrationV2TurnItem> => {
     ...[2, 6].flatMap((turn) =>
       Array.from({ length: 6 }, () => assistantMessage(turn, "z".repeat(2_000))),
     ),
-    dynamicTool(6, "t3-code.t3_thread_read", { status: "running" }),
+    dynamicTool(6, "cordon.t3_thread_read", { status: "running" }),
     dynamicTool(5, "mcp__t3-code__t3_feedback", { status: "running" }),
     dynamicTool(6, "mcp__t3-code__t3_feedback", { status: "failed" }),
     // The call making the card in the active run, as Claude names it and as OpenCode 2 does.

@@ -1007,7 +1007,7 @@ describe("EventSinkV2 batching and isolation", () => {
         Effect.withTracerEnabled(true),
         Effect.provideService(
           ConfigProvider.ConfigProvider,
-          ConfigProvider.fromUnknown({ T3CODE_PROVIDER_COMMIT_BATCHING: true }),
+          ConfigProvider.fromUnknown({ CORDON_PROVIDER_COMMIT_BATCHING: true }),
         ),
       );
     },

@@ -1098,7 +1098,7 @@ describe("Antigravity served reads", () => {
             kind: "execute",
             status: "in_progress",
             rawInput: {
-              ServerName: "t3-code",
+              ServerName: "cordon",
               ToolName: "tool_call",
               Arguments: {
                 name: "send_to_user",
@@ -1111,7 +1111,7 @@ describe("Antigravity served reads", () => {
       ).toolCall,
     );
     expect(callMcpProxiedT3Call.data.rawInput).toEqual({
-      ServerName: "t3-code",
+      ServerName: "cordon",
       ToolName: "tool_call",
       Arguments: {
         name: "send_to_user",

@@ -13,11 +13,11 @@ const repoRoot = NodePath.resolve(desktopDir, "..", "..");
 const devBundleIdSuffix = NodePath.basename(repoRoot)
   .toLowerCase()
   .replaceAll(/[^a-z0-9]+/g, "");
-const APP_DISPLAY_NAME = isDevelopment ? "T3 Code (Dev)" : "T3 Code (Beta)";
+const APP_DISPLAY_NAME = isDevelopment ? "Cordon (Dev)" : "Cordon (Beta)";
 const APP_BUNDLE_ID = isDevelopment
-  ? `com.t3tools.t3code.dev.${devBundleIdSuffix || "local"}`
-  : "com.t3tools.t3code";
-const APP_PROTOCOL_SCHEMES = isDevelopment ? ["t3code-dev"] : ["t3code"];
+  ? `com.cordon.desktop.dev.${devBundleIdSuffix || "local"}`
+  : "com.cordon.desktop";
+const APP_PROTOCOL_SCHEMES = isDevelopment ? ["cordon-dev"] : ["cordon"];
 const LAUNCHER_VERSION = 22;
 const developmentMacIconPngPath = NodePath.join(
   repoRoot,
@@ -109,15 +109,15 @@ function shellSingleQuote(value) {
 export function makeDevelopmentEnvironmentScript(environment) {
   const envEntries = [
     ["VITE_DEV_SERVER_URL", environment.VITE_DEV_SERVER_URL],
-    ["T3CODE_PORT", environment.T3CODE_PORT],
-    ["T3CODE_HOME", environment.T3CODE_HOME],
-    ["T3CODE_DESKTOP_USER_DATA_DIR", environment.T3CODE_DESKTOP_USER_DATA_DIR],
-    ["T3CODE_COMMIT_HASH", environment.T3CODE_COMMIT_HASH],
-    ["T3CODE_OTLP_TRACES_URL", environment.T3CODE_OTLP_TRACES_URL],
-    ["T3CODE_OTLP_EXPORT_INTERVAL_MS", environment.T3CODE_OTLP_EXPORT_INTERVAL_MS],
-    ["T3CODE_OTLP_HEADERS", environment.T3CODE_OTLP_HEADERS],
-    ["T3CODE_OTLP_PROTOCOL", environment.T3CODE_OTLP_PROTOCOL],
-    ["T3CODE_DESKTOP_APP_USER_MODEL_ID", APP_BUNDLE_ID],
+    ["CORDON_PORT", environment.CORDON_PORT],
+    ["CORDON_HOME", environment.CORDON_HOME],
+    ["CORDON_DESKTOP_USER_DATA_DIR", environment.CORDON_DESKTOP_USER_DATA_DIR],
+    ["CORDON_COMMIT_HASH", environment.CORDON_COMMIT_HASH],
+    ["CORDON_OTLP_TRACES_URL", environment.CORDON_OTLP_TRACES_URL],
+    ["CORDON_OTLP_EXPORT_INTERVAL_MS", environment.CORDON_OTLP_EXPORT_INTERVAL_MS],
+    ["CORDON_OTLP_HEADERS", environment.CORDON_OTLP_HEADERS],
+    ["CORDON_OTLP_PROTOCOL", environment.CORDON_OTLP_PROTOCOL],
+    ["CORDON_DESKTOP_APP_USER_MODEL_ID", APP_BUNDLE_ID],
   ].filter((entry) => typeof entry[1] === "string" && entry[1].trim().length > 0);
   return [
     ...envEntries.map(
@@ -268,8 +268,8 @@ function resolveMacBundleInfoPlistStrings(executableName) {
     CFBundleExecutable: executableName,
     CFBundleIconFile: "icon.icns",
     NSScreenCaptureUsageDescription:
-      "T3 Code captures the active window when you use the snapshot shortcut.",
-    NSDocumentsFolderUsageDescription: "T3 Code reads project files you open in the desktop app.",
+      "Cordon captures the active window when you use the snapshot shortcut.",
+    NSDocumentsFolderUsageDescription: "Cordon reads project files you open in the desktop app.",
   };
 }
 

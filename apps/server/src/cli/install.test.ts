@@ -14,12 +14,12 @@ import { installCli, offerCliInstall } from "./install.ts";
 
 const VERSION = packageJson.version;
 
-/** A standalone runtime in a temp T3 home, started by the npm launcher from an npx cache. */
+/** A standalone runtime in a temp Cordon home, started by the npm launcher from an npx cache. */
 const setup = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-install-" });
-  const runtimeDir = path.join(root, ".t3/runtime");
+  const runtimeDir = path.join(root, ".cordon/runtime");
   const executable = path.join(runtimeDir, "versions", VERSION, "t3");
   yield* fs.makeDirectory(path.dirname(executable), { recursive: true });
   yield* fs.writeFileString(executable, "");
@@ -39,8 +39,8 @@ const setup = Effect.gen(function* () {
       Effect.provideService(HostProcess.Environment, {
         PATH: "/usr/bin",
         SHELL: "/bin/zsh",
-        T3CODE_INSTALL_BIN_DIR: binDir,
-        T3CODE_NPM_LAUNCHER_PATH: path.join(npmPackage, "bin/t3.mjs"),
+        CORDON_INSTALL_BIN_DIR: binDir,
+        CORDON_NPM_LAUNCHER_PATH: path.join(npmPackage, "bin/t3.mjs"),
         ...env,
       }),
     );
@@ -62,9 +62,9 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       assert.isFalse(installed.onPath);
       assert.include(installed.pathCommand, "$HOME/bin");
 
-      // A link written through a symlinked T3 home is still ours.
+      // A link written through a symlinked Cordon home is still ours.
       const alias = path.join(root, "alias");
-      yield* fs.symlink(path.join(root, ".t3"), alias);
+      yield* fs.symlink(path.join(root, ".cordon"), alias);
       yield* fs.remove(link);
       yield* fs.symlink(path.join(alias, "runtime/versions", VERSION, "t3"), link);
       const onPath = yield* provide(installCli(), { PATH: `/usr/bin:${path.join(root, "bin")}/` });
@@ -123,7 +123,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       assert.include(sibling.message, "Another t3 is already at");
       // This home's desktop launcher is replaced, as install.sh does.
       yield* fs.remove(link);
-      yield* fs.symlink(path.join(root, ".t3/bin/t3"), link);
+      yield* fs.symlink(path.join(root, ".cordon/bin/t3"), link);
       yield* provide(installCli());
       assert.equal(yield* fs.readFileString(link), posixLauncherScript(executable));
 
@@ -132,10 +132,10 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       yield* provide(installCli());
       assert.equal(yield* fs.readFileString(link), posixLauncherScript(executable));
 
-      // install.sh can have written the script through a symlinked T3CODE_HOME.
+      // install.sh can have written the script through a symlinked CORDON_HOME.
       yield* fs.makeDirectory(path.dirname(older));
       yield* fs.writeFileString(older, "", { mode: 0o755 });
-      yield* fs.symlink(path.join(root, ".t3"), alias);
+      yield* fs.symlink(path.join(root, ".cordon"), alias);
       yield* fs.writeFileString(
         link,
         posixLauncherScript(path.join(alias, "runtime/versions/0.0.1/t3")),
@@ -163,7 +163,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       const windows = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         provide(effect.pipe(Effect.provideService(HostProcess.Platform, "win32")));
       const desktopShim =
-        '@echo off\r\nrem Written by T3 Code\r\n"C:\\T3 Code\\T3 Code.exe" "x" %*\r\n';
+        '@echo off\r\nrem Written by Cordon\r\n"C:\\Cordon\\Cordon.exe" "x" %*\r\n';
       yield* fs.writeFileString(shim, desktopShim);
       const foreignShim = yield* windows(installCli()).pipe(Effect.flip);
       assert.include(foreignShim.message, "Another t3 is already at");
@@ -188,11 +188,11 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       assert.equal(yield* fs.readFileString(shim), `@echo off\r\n"${executable}" %*`);
       // A PowerShell command for this window; the saved PATH is left to the user.
       assert.equal(windowsInstalled.pathCommand, `$env:Path += ';${path.join(root, "bin")}'`);
-      // A shim written through a junctioned T3 home is still ours.
+      // A shim written through a junctioned Cordon home is still ours.
       const olderExe = path.join(runtimeDir, "versions/0.0.1/t3.exe");
       yield* fs.writeFileString(olderExe, "");
       const junction = path.join(root, "junction");
-      yield* fs.symlink(path.join(root, ".t3"), junction);
+      yield* fs.symlink(path.join(root, ".cordon"), junction);
       yield* fs.writeFileString(
         shim,
         `@echo off\r\n"${path.join(junction, "runtime/versions/0.0.1/t3.exe")}" %*`,
@@ -271,7 +271,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         const pruned = path.join(alias, "runtime/versions/0.0.1/t3");
         const desktop = path.join(alias, "bin/t3");
         const outside = path.join(root, "outside");
-        yield* fs.symlink(path.join(root, ".t3"), alias);
+        yield* fs.symlink(path.join(root, ".cordon"), alias);
         yield* fs.makeDirectory(binDir, { recursive: true });
         yield* fs.makeDirectory(path.join(outside, "d0/d1/d2"), { recursive: true });
         yield* fs.makeDirectory(path.join(outside, "bin"));
@@ -293,17 +293,17 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         yield* replaced(fs.writeFileString(link, posixLauncherScript(pruned)));
         yield* replaced(fs.symlink(path.relative(binDir, pruned), link));
         yield* replaced(fs.symlink(desktop, link));
-        // install.sh writes `/cwd/./home/...` for a relative T3CODE_HOME.
+        // install.sh writes `/cwd/./home/...` for a relative CORDON_HOME.
         yield* replaced(
           fs.writeFileString(
             link,
-            posixLauncherScript(`${root}/./.t3/runtime/versions/${VERSION}/t3`),
+            posixLauncherScript(`${root}/./.cordon/runtime/versions/${VERSION}/t3`),
           ),
         );
         yield* replaced(
           fs.writeFileString(
             link,
-            posixLauncherScript(`${root}/bin/../.t3/runtime/versions/${VERSION}/t3`),
+            posixLauncherScript(`${root}/bin/../.cordon/runtime/versions/${VERSION}/t3`),
           ),
         );
         yield* replaced(fs.symlink(`../alias/runtime/./versions/${VERSION}/t3`, link));
@@ -315,7 +315,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
           `${alias}/runtime/versions/evil/../../../bin/t3`,
           `${alias}/runtime/versions/missing/../0.0.1/t3`,
           // On POSIX this is one literal filename in binDir, not a path up to the runtime.
-          "..\\.t3\\runtime\\versions\\0.0.1\\t3",
+          "..\\.cordon\\runtime\\versions\\0.0.1\\t3",
           "../alias/runtime/versions/0.0.1\\t3",
           // A backslash inside the version directory, followed by a real separator.
           "../alias/runtime/versions/0.0.1\\tools/t3",
@@ -329,8 +329,8 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
         }
 
         // A desktop launcher that is itself a link to a foreign binary is not ours.
-        yield* fs.makeDirectory(path.join(root, ".t3/bin"));
-        yield* fs.symlink(path.join(outside, "t3"), path.join(root, ".t3/bin/t3"));
+        yield* fs.makeDirectory(path.join(root, ".cordon/bin"));
+        yield* fs.symlink(path.join(outside, "t3"), path.join(root, ".cordon/bin/t3"));
         yield* fs.remove(link);
         yield* fs.symlink(desktop, link);
         const hijacked = yield* provide(installCli()).pipe(Effect.flip);

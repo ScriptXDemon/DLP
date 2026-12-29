@@ -20,7 +20,7 @@ import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.ts";
 import { browserCommand, openBrowserUrl } from "./browser.ts";
 
 const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
-const BROWSER_ROOT = "/home/me/.t3/tools/chrome-headless-shell";
+const BROWSER_ROOT = "/home/me/.cordon/tools/chrome-headless-shell";
 const BROWSER = `${BROWSER_ROOT}/linux64/154/chrome-headless-shell`;
 
 const notFound = (method: string, path: string) =>
@@ -109,7 +109,7 @@ const runSetupAsRoot = (input: {
     yield* Command.runWith(browserCommand, { version: packageJson.version })([
       "setup",
       "--base-dir",
-      "/home/me/.t3",
+      "/home/me/.cordon",
     ]);
     return {
       output: (yield* TestConsole.logLines).join("\n"),
@@ -175,7 +175,7 @@ it.effect("t3 browser setup asks apt once, only about libraries with a t64 alter
 
 const OAUTH_URL = "https://github.com/login/device?code=AB&next=/";
 const inThread = (url: string) =>
-  `Opened in T3 Code's browser. If the page does not load, use this URL: ${url}`;
+  `Opened in Cordon's browser. If the page does not load, use this URL: ${url}`;
 const onHost = (url: string) =>
   `Opened in this host's default browser. If no page opens, use this URL: ${url}`;
 const nowhere = (url: string) => `No browser could open the page. Use this URL: ${url}`;
@@ -183,7 +183,7 @@ const nowhere = (url: string) => `No browser could open the page. Use this URL: 
 it.effect.each([
   {
     label: "opens a web page in the terminal's thread",
-    env: { T3CODE_THREAD_ID: "thread-1", BROWSER: "/t3/bin/t3-browser" },
+    env: { CORDON_THREAD_ID: "thread-1", BROWSER: "/t3/bin/t3-browser" },
     url: OAUTH_URL,
     thread: "app" as const,
     hostFails: false,
@@ -191,7 +191,7 @@ it.effect.each([
   },
   {
     label: "opens on this host when the server says links open there",
-    env: { T3CODE_THREAD_ID: "thread-1", BROWSER: "/t3/bin/t3-browser" },
+    env: { CORDON_THREAD_ID: "thread-1", BROWSER: "/t3/bin/t3-browser" },
     url: OAUTH_URL,
     thread: "system" as const,
     hostFails: false,
@@ -199,7 +199,7 @@ it.effect.each([
   },
   {
     label: "opens on this host when T3 cannot",
-    env: { T3CODE_THREAD_ID: "thread-1", BROWSER: "/t3/bin/t3-browser", Browser: "x" },
+    env: { CORDON_THREAD_ID: "thread-1", BROWSER: "/t3/bin/t3-browser", Browser: "x" },
     url: OAUTH_URL,
     thread: "fails" as const,
     hostFails: false,
@@ -215,7 +215,7 @@ it.effect.each([
   },
   ...["file:///tmp/report.html", "javascript:alert(1)", "example.com"].map((url) => ({
     label: `leaves ${url} to this host`,
-    env: { T3CODE_THREAD_ID: "thread-1" },
+    env: { CORDON_THREAD_ID: "thread-1" },
     url,
     thread: "app" as const,
     hostFails: false,
@@ -223,7 +223,7 @@ it.effect.each([
   })),
   {
     label: "prints the URL when no browser can open it",
-    env: { T3CODE_THREAD_ID: "thread-1" },
+    env: { CORDON_THREAD_ID: "thread-1" },
     url: OAUTH_URL,
     thread: "fails" as const,
     hostFails: true,
