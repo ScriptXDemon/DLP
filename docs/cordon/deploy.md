@@ -1,6 +1,8 @@
 # Cordon for a whole company
 
-Cordon has three parts: the desktop app, an agent that checks every browser and AI app on a laptop, and a console where administrators set the rules. This page covers the console and the agent. Both are the same program, `cordon-gate.exe`.
+Cordon has three parts: the desktop app, an agent that checks every browser and AI app on a laptop, and a console where administrators set the rules. This page covers the console and the agent. Both are the same program, `cordon-gate.exe`. It comes with the desktop app, in its install folder under `resources\resource-monitor`.
+
+On a laptop with the agent, the desktop app follows the console too: its rules come from there and its findings go there.
 
 ## 1. Start the console
 

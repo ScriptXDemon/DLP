@@ -20,29 +20,29 @@ Status: `done` (built and tested), `built` (built, not tested against the real s
 | Block, warn, monitor, off per category | tested | |
 | Exceptions per user and group | tested | |
 | Trusted sites (DLP URL bypass) | tested | |
-| Browser AI apps | tested on Perplexity and Gemini, both signed out | ChatGPT's real page (its robot check stops a test browser), Copilot, and every site while signed in |
+| Browser AI apps | tested on Perplexity, Gemini and Duck.ai, all signed out | ChatGPT's real page (its robot check stops a test browser), Copilot, and every site while signed in |
 | Desktop AI apps and command-line tools | built | Claude, ChatGPT and Copilot desktop apps, Office add-ins |
-| File-sharing sites | built | Google Drive, OneDrive, Box, Dropbox and WeTransfer, which need accounts |
-| Company-account control | built | needs business accounts at each service |
+| File-sharing sites | tested with imitated uploads to Google Drive, OneDrive, Box, Dropbox and WeTransfer | the real sites while signed in |
+| Company-account control | refusing a signed-out ChatGPT request tested | needs business accounts at each service |
 | AI, MCP and cloud app usage | tested | |
 | Process name, block page, approval page | tested | |
 | Windows notifications | built | runs after the agent is installed |
 | Console: policies, assignment, inheritance, tester | tested | |
 | Console: findings, summaries, reports, CSV | tested | |
 | Console: roles, audit log, API keys, several companies | tested | |
-| Log export: S3, Splunk, QRadar, Taegis, Sentinel, CrowdStrike, Datadog, any address | built | needs an account at each |
+| Log export: S3, Splunk, QRadar, Taegis, Sentinel, CrowdStrike, Datadog, any address | Splunk format tested against a stand-in, the rest built | needs an account at each |
 | User import: CSV | tested | |
 | User import: Microsoft, Google | built | needs an app registration |
-| Assistant | built | needs the local model |
+| Assistant | tested with a stand-in model | the real local model |
 | MCP server | tested | |
-| Data anonymization | built | |
+| Data anonymization | tested | |
 | Anti-tamper password, turning off from the console, diagnostics | tested | |
 | Install, uninstall, silent install, Intune | built | changes the proxy and certificates of the laptop, so it needs a spare Windows computer |
 | Fail open or closed | built | same |
 | Signed updates | signature check tested | the swap on an installed laptop |
 | Site categories (59) and own categories | tested | |
 | Malware sites | tested as categories | |
-| Malware in downloads | antivirus call tested | a real download through the agent |
+| Malware in downloads | tested: a test virus file is stopped through the agent, a clean file passes | |
 | Cloud drive scan, make private, review comments | Microsoft tested against a stand-in | real Microsoft 365 and Google accounts |
 | Connected apps review | built | same |
 | Trusted installer signature | blocked | needs a signing certificate |
