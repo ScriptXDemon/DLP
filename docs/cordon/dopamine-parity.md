@@ -24,6 +24,8 @@ Status: `done` (built and tested), `built` (built, not tested against the real s
 | Desktop AI apps and command-line tools | built | Claude, ChatGPT and Copilot desktop apps, Office add-ins |
 | File-sharing sites | tested with imitated uploads to Google Drive, OneDrive, Box, Dropbox and WeTransfer | the real sites while signed in |
 | Company-account control | refusing a signed-out ChatGPT request tested | needs business accounts at each service |
+| AI only in the Cordon app: other AI sites, services and programs refused | tested, programs only inside one test folder | a whole installed laptop |
+| Refusing web connections around the agent | built | needs administrator rights and a spare Windows computer |
 | AI, MCP and cloud app usage | tested | |
 | Process name, block page, approval page | tested | |
 | Windows notifications | built | runs after the agent is installed |
