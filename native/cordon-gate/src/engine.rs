@@ -225,6 +225,10 @@ impl Engine {
 
     /// The model quotes the first rows of a long table and stops, so what is left is judged again.
     async fn redact_fully(&self, detector: &Detector, mut text: String) -> Option<String> {
+        // Judging a long file up to three more times would hold up everybody else.
+        if text.len() > 60_000 {
+            return None;
+        }
         for _ in 0..3 {
             let mut left = self.classifier.scan(detector, &text).await.ok()?;
             self.settle(&text, &mut left);

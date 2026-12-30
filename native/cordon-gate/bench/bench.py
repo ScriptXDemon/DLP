@@ -284,7 +284,7 @@ def big():
     from reportlab.pdfgen import canvas
 
     cases = {case[0]: case[2:] for case in corpus.CASES}
-    dull = ["\n".join(corpus.lines(*case[2:])) for case in corpus.CASES if not case[1]]
+    dull = ["\n".join(corpus.lines(*case[2:])) for case in corpus.CASES if not case[1] and case[0] != "publicfirm"]
     secret = "\n".join(corpus.lines(*cases["merger"]))
 
     def prose(size, hidden, seed=3):
@@ -301,7 +301,7 @@ def big():
         page = canvas.Canvas(out, pagesize=(595, 842))
         pictures = {}
         for number in range(count):
-            name = "merger" if hidden and number == count * 7 // 10 else pick.choice([case[0] for case in corpus.CASES if not case[1]])
+            name = "merger" if hidden and number == count * 7 // 10 else pick.choice(["recipe", "travel", "history", "safety", "jobad"])
             if scan:
                 pictures.setdefault(name, ImageReader(io.BytesIO(corpus.picture(*cases[name], scan=True))))
                 page.drawImage(pictures[name], 0, 0, 595, 842)

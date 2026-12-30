@@ -4,7 +4,9 @@ use std::io::{Cursor, Read};
 
 const MAX_FILE: usize = 64 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 128 * 1024 * 1024;
+/// In one document, and in everything inside an archive together.
 const MAX_IMAGES: usize = 60;
+const MAX_PICTURES: usize = 300;
 
 const MAX_ENTRIES: usize = 1_000;
 const MAX_DEPTH: usize = 3;
@@ -132,9 +134,10 @@ fn picture(bytes: &[u8], look: bool, out: &mut Content) -> Result<(), String> {
     let (text, jpeg) = ocr_image(bytes, look)?;
     out.text.push_str(&text);
     out.text.push('\n');
-    out.pictures.extend(jpeg);
-    if out.pictures.len() > MAX_IMAGES {
-        return Err(format!("it holds more than {MAX_IMAGES} pictures"));
+    // Word files from one template all carry the same preview.
+    out.pictures.extend(jpeg.filter(|jpeg| !out.pictures.contains(jpeg)));
+    if out.pictures.len() > MAX_PICTURES {
+        return Err(format!("it holds more than {MAX_PICTURES} pictures"));
     }
     Ok(())
 }
@@ -326,6 +329,8 @@ mod ocr {
     /// A4 at 200 dots an inch.
     const PAGE_WIDTH: u32 = 1654;
     const MAX_PAGES: u32 = 300;
+    /// Together they need up to 1 GB while they work.
+    const WORKERS: u32 = 3;
     use windows::{
         Data::Pdf::{PdfDocument, PdfPageRenderOptions},
         Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder, BitmapEncoder, BitmapInterpolationMode, BitmapPixelFormat, BitmapTransform, ColorManagementMode, ExifOrientationMode, SoftwareBitmap},
@@ -410,7 +415,7 @@ mod ocr {
             return Err(format!("it is a scanned PDF with more than {MAX_PAGES} pages"));
         }
         // Reading a page takes a good part of a second, so several are read side by side.
-        let workers = std::thread::available_parallelism().map_or(1, |n| n.get() as u32 / 2).clamp(1, 6).min(pages.max(1));
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get() as u32 / 2).clamp(1, WORKERS).min(pages.max(1));
         let read_pages = |worker: u32| -> Result<Vec<(u32, Seen)>> {
             let document = open()?;
             (worker..pages).step_by(workers as usize).map(|index| {
