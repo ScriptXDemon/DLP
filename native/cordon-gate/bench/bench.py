@@ -3,7 +3,8 @@
 python bench.py quality <corpus> --gate <cordon-gate.exe> --out <file.json> [--model-url http://127.0.0.1:8090/v1 --model NAME] [--vision]
 python bench.py load --model-url ... --model NAME --out <file.json> [--levels 1,8,32,64,300] [--seconds 40]
 python bench.py office --model-url ...[,...] --model NAME --out <file.json> [--levels 300,1000,3000] [--per-hour 20] [--seconds 120] [--vision]
-    people who each start --per-hour checks at random moments; several addresses share the work
+    people who each start --per-hour checks at random moments; several addresses share the work.
+    With --gate everything goes through real gates, so second checks and retries count too (no scans)
 python bench.py rules --gate <cordon-gate.exe> --out <file.json>
 python bench.py big --gate <cordon-gate.exe> --out <file.json> --model-url ... --model NAME [--vision]
 """
@@ -176,7 +177,19 @@ async def office():
     scans = [base64.b64encode(corpus.picture(*cases[name], scan=True)).decode() for name in ("salaries", "recipe", "travel", "safety", "history")]
     cut = lambda seed, size: f"Request {seed}.\n" + (workload_text(seed, size))
     result, count, retries = {}, 0, []
-    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0), timeout=aiohttp.ClientTimeout(total=90), headers=headers) as http:
+    # shortcut: 40 gates stand for all laptops, raise it when more than 160 model calls run at once
+    gates = [Gate(policy(True)) for _ in range(40)] if args.gate else []
+    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0), timeout=aiohttp.ClientTimeout(total=300 if gates else 90), headers=headers) as http:
+        async def through_gate(seed, kind, rows):
+            gate, start = gates[seed % len(gates)], time.perf_counter()
+            size = {"prompt": 600, "document": 12_000}.get(kind, 120_000)
+            try:
+                async with http.post(f"http://127.0.0.1:{gate.at['apiPort']}/scan", json={"text": cut(seed, size)}, headers={"authorization": f"Bearer {gate.at['token']}"}) as answer:
+                    error = (await answer.json())["message"]["error"]
+            except Exception as problem:
+                error = repr(problem)
+            rows.append((kind, time.perf_counter() - start, error and error[:120], 0, 0))
+
         async def ask(question):
             nonlocal count
             count += 1
@@ -190,6 +203,8 @@ async def office():
             return answer.get("usage", {})
 
         async def check(seed, kind, rows):
+            if gates:
+                return await through_gate(seed, kind, rows)
             text = lambda n, size: f"TEXT:\n<<<\n{cut(seed * 100 + n, size)}\n>>>"
             if kind == "prompt":
                 questions = [text(0, 600)]
@@ -216,7 +231,7 @@ async def office():
         await check(1, "prompt", warm)
         if warm[0][2]:
             raise SystemExit(f"the server does not answer: {warm[0][2]}")
-        kinds = MIX if args.vision else {name: part for name, part in MIX.items() if "scan" not in name}
+        kinds = MIX if args.vision and not gates else {name: part for name, part in MIX.items() if "scan" not in name}
         for people in map(int, (args.levels or "300,1000,3000").split(",")):
             pick, rate, length = random.Random(people), people * float(args.per_hour or 20) / 3600, float(args.seconds or 120)
             rows, running, at, begin = [], [], 0.0, time.perf_counter()
@@ -236,7 +251,9 @@ async def office():
             if len(good) < len(rows) * 0.9:
                 print("stopped here: the servers cannot keep up")
                 break
-    return {"servers": len(servers), "perPersonPerHour": float(args.per_hour or 20), "mix": kinds, "levels": result}
+    for gate in gates:
+        gate.close()
+    return {"throughGates": bool(gates), "servers": len(servers), "perPersonPerHour": float(args.per_hour or 20), "mix": kinds, "levels": result}
 
 
 def workload_text(seed, size):
