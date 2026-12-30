@@ -921,10 +921,10 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
       ...Object.values(MessageToolkit.tools),
     ]
       .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
-      .map((tool) => `mcp__t3-code__${tool.name}`)
+      .map((tool) => `mcp__cordon__${tool.name}`)
       .sort();
     // regression: #32022 Claude Plan mode asks before every non-read-only MCP call
-    assert.include(readOnlyToolNames, "mcp__t3-code__t3_background_wait");
+    assert.include(readOnlyToolNames, "mcp__cordon__t3_background_wait");
     assert.deepEqual(
       [...ClaudeAdapter.CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS].sort(),
       readOnlyToolNames,
@@ -973,7 +973,7 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
     assert.equal(keyFor("/repos/api"), keyFor("/repos/api"));
   });
 
-  it("adds user servers and skill switches next to t3-code, and reopens when they change", () => {
+  it("adds user servers and skill switches next to cordon, and reopens when they change", () => {
     const threadId = ThreadId.make("thread-claude-user-tools");
     const mcpSession = makeMcpSession(threadId, {
       tools: {
@@ -2099,7 +2099,7 @@ describe("ClaudeAdapter approvals, permissions, settings restrictions & plan mod
         return `${asks ? "asks" : "done"}: ${[...notices.values()].join(", ")}`;
       });
 
-      const send = "mcp__t3-code__send_to_user";
+      const send = "mcp__cordon__send_to_user";
       for (const [next, expected] of [
         // Telling the user about the block is not a way past it.
         [call(send, { message: "Blocked." }), "asks: warning"],

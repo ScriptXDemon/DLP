@@ -104,7 +104,7 @@ and turn on **Start with every session**. A server only one project uses has its
 own choice; select the project first.
 
 Set `"enabled": false` on a server to switch it off without removing it. The names `t3-code` and
-`t3-code-direct` are taken by T3 Code's own servers.
+`cordon-direct` are taken by T3 Code's own servers.
 
 These servers come on top of the ones each agent loads from its own config, which T3 Code never
 edits. Claude, Codex, Grok Build, OpenCode, GitHub Copilot and the ACP agents (such as Kiro and Antigravity) get

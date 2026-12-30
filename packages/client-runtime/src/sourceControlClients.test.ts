@@ -15,7 +15,7 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
   it("reads a GitHub pull request, lower-casing the repository", () => {
     expect(parse("https://github.com/T3Tools/T3Code/pull/123")).toEqual({
       host: "github.com",
-      repository: "t3tools/cordon",
+      repository: "t3tools/t3code",
       number: 123,
     });
   });
@@ -73,9 +73,9 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
   });
 
   it("reads a GitLab merge request on any host, nested groups and all", () => {
-    expect(parse("https://gitlab.com/t3tools/platform/cordon/-/merge_requests/42")).toEqual({
+    expect(parse("https://gitlab.com/t3tools/platform/t3code/-/merge_requests/42")).toEqual({
       host: "gitlab.com",
-      repository: "t3tools/platform/cordon",
+      repository: "t3tools/platform/t3code",
       number: 42,
     });
     expect(parse("https://code.acme.test/team/project/-/merge_requests/9")).toEqual({
@@ -103,41 +103,41 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
       repository: "workspace/repo",
       number: 5,
     });
-    expect(parse("https://dev.azure.com/acme/platform/_git/cordon/pullrequest/17")).toEqual({
+    expect(parse("https://dev.azure.com/acme/platform/_git/t3code/pullrequest/17")).toEqual({
       host: "dev.azure.com",
-      repository: "acme/platform/_git/cordon",
+      repository: "acme/platform/_git/t3code",
       number: 17,
     });
-    expect(parse("https://acme.visualstudio.com/platform/_git/cordon/pullrequest/17")).toEqual({
+    expect(parse("https://acme.visualstudio.com/platform/_git/t3code/pullrequest/17")).toEqual({
       host: "acme.visualstudio.com",
-      repository: "platform/_git/cordon",
+      repository: "platform/_git/t3code",
       number: 17,
     });
   });
 
   it("survives trailing segments, a trailing slash and a query string", () => {
-    expect(parse("https://github.com/t3tools/cordon/pull/123/files?w=1")).toEqual({
+    expect(parse("https://github.com/t3tools/t3code/pull/123/files?w=1")).toEqual({
       host: "github.com",
-      repository: "t3tools/cordon",
+      repository: "t3tools/t3code",
       number: 123,
     });
-    expect(parse("https://github.com/t3tools/cordon/pull/123/")).toEqual({
+    expect(parse("https://github.com/t3tools/t3code/pull/123/")).toEqual({
       host: "github.com",
-      repository: "t3tools/cordon",
+      repository: "t3tools/t3code",
       number: 123,
     });
   });
 
   it("claims nothing it cannot be sure of", () => {
     for (const link of [
-      "https://github.com/t3tools/cordon/issues/123",
+      "https://github.com/t3tools/t3code/issues/123",
       "https://git.cafe/pingdotgg/t3code/issues/23897",
       "https://git.cafe/pingdotgg/t3code/pull/abc",
       "https://git.cafe/pingdotgg/t3code",
-      "https://github.com/t3tools/cordon/commit/0a1b2c3",
-      "https://github.com/t3tools/cordon",
-      "https://github.com/t3tools/cordon/pull/abc",
-      "https://gitlab.com/t3tools/cordon/-/issues/12",
+      "https://github.com/t3tools/t3code/commit/0a1b2c3",
+      "https://github.com/t3tools/t3code",
+      "https://github.com/t3tools/t3code/pull/abc",
+      "https://gitlab.com/t3tools/t3code/-/issues/12",
       "https://blog.example.test/2026/updates/archive/pull/3",
       "https://scm.example.test/tfs/Collection/Project/_git/Repo",
       "https://scm.example.test/tfs/Collection/Project/pullrequest/123",
@@ -145,7 +145,7 @@ describe("sourceControlClients.parseChangeRequestUrl", () => {
       "https://scm.example.test/tfs/Collection/Project/_git/Repo/pullrequest/0",
       "https://scm.example.test/tfs/Collection/Project/_git/Repo/pullrequest/9007199254740992",
       "ftp://scm.example.test/tfs/Collection/Project/_git/Repo/pullrequest/123",
-      "javascript:alert(1)//github.com/t3tools/cordon/pull/1",
+      "javascript:alert(1)//github.com/t3tools/t3code/pull/1",
       "not a url",
     ]) {
       expect(parse(link), link).toBeNull();
@@ -199,11 +199,11 @@ describe("sourceControlClients.recognizeRemote", () => {
 describe("sourceControlClients repository keys", () => {
   // Persisted as `repositoryIdentity.canonicalKey` and in thread pull request keys.
   it.each([
-    ["git@github.com:T3Tools/T3Code.git", "github.com/t3tools/cordon"],
+    ["git@github.com:T3Tools/T3Code.git", "github.com/t3tools/t3code"],
     ["ssh://git@gitlab.company.com:2222/team/project.git", "gitlab.company.com/team/project"],
     [
       "git@ssh.dev.azure.com:v3/T3Tools/Platform/T3Code",
-      "dev.azure.com/t3tools/platform/_git/cordon",
+      "dev.azure.com/t3tools/platform/_git/t3code",
     ],
   ])("keys %s as %s", (remote, key) => {
     expect(sourceControlClients.repositoryKeyFromRemote(remote)).toBe(key);

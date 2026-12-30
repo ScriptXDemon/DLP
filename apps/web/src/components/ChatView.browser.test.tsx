@@ -1961,7 +1961,7 @@ it("the Cite shortcut quotes HTML preview text when the last input in the chat w
             completedAt: reply.completedAt,
             updatedAt: reply.updatedAt,
             type: "dynamic_tool",
-            toolName: "mcp__t3-code__html_render",
+            toolName: "mcp__cordon__html_render",
             input: { title: "Chart", height: 200 },
             output: {
               structuredContent: {

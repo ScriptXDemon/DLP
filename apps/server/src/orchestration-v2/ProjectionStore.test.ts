@@ -6144,11 +6144,11 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         );
       for (const inline of [
         { toolName: "cordon.delegate_task" },
-        { toolName: "mcp__t3_code__delegate_task" },
+        { toolName: "mcp__cordon__delegate_task" },
         { toolName: "mcp__docs__search", output: { next: "Delegate-Task" } },
         { toolName: "view_image", viewedImagePath: "/repo/screenshot.png" },
         { toolName: "mcp__docs__chart", output: { [MCP_APP_OUTPUT_KEY]: { uri: "ui://chart" } } },
-        { toolName: "mcp__t3-code__send_to_user" },
+        { toolName: "mcp__cordon__send_to_user" },
         // OpenCode Code Mode reports a nested send_to_user call as one `execute` item.
         { toolName: "execute", output: JSON.stringify({ sentMessage: "Draft" }) },
       ]) {
@@ -14571,7 +14571,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
           runAnchor,
           nodeAnchor,
           ord++,
-          "mcp__t3-code__watch_pull_request",
+          "mcp__cordon__watch_pull_request",
         );
         const thinSignoff = yield* addAssistant(
           anchorThread,
@@ -14983,7 +14983,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         const housekeepingIds = [];
         for (const name of ["link_issue", "link_pull_request", "watch_pull_request"]) {
           housekeepingIds.push(`item:${indexThread}:tool:${ord}`);
-          yield* addWork(indexThread, runSel, nodeSel, ord++, `mcp__t3-code__${name}`);
+          yield* addWork(indexThread, runSel, nodeSel, ord++, `mcp__cordon__${name}`);
         }
         const selSignoff = yield* addAssistant(indexThread, runSel, nodeSel, ord++, "Watching PR.");
 

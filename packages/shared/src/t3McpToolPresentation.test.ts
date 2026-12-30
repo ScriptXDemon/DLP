@@ -11,16 +11,16 @@ describe("resolveT3McpToolPresentation", () => {
     for (const tool of T3_MCP_TOOL_NAMES) {
       const presentation = resolveT3McpToolPresentation(tool);
       for (const prefix of [
-        "mcp__t3-code__",
-        "mcp__t3_code__",
         "mcp__cordon__",
-        "T3-code.",
+        "mcp__cordon__",
+        "mcp__cordon__",
+        "Cordon.",
         "cordon.",
-        "t3-code-direct.",
-        "mcp__t3_code_direct__",
-        "t3_code/",
+        "cordon-direct.",
+        "mcp__cordon_direct__",
+        "cordon/",
         "cordon:",
-        "mcp_t3-code_",
+        "mcp_cordon_",
         "Cordon ",
         "cordon · ",
       ]) {
@@ -35,7 +35,7 @@ describe("resolveT3McpToolPresentation", () => {
 
 describe("resolveT3McpSummaryAction", () => {
   it("summarizes an action tool by the action each call ran", () => {
-    expect(resolveT3McpSummaryAction("mcp__t3-code__t3_queue", { action: "list" })).toBe(
+    expect(resolveT3McpSummaryAction("mcp__cordon__t3_queue", { action: "list" })).toBe(
       "queue-list",
     );
     expect(resolveT3McpSummaryAction("t3_queue", { action: "edit" })).toBe("queue-edit");

@@ -277,7 +277,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     const approval = {
       projectId: ProjectId.make("project"),
       instanceId: ProviderInstanceId.make("codex"),
-      server: "t3-code-direct",
+      server: "cordon-direct",
       tool: "delegate_task",
     } as const;
     const second = { ...approval, projectId: ProjectId.make("second-checkout") };
@@ -307,7 +307,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     const delegate = {
       projectId: ProjectId.make("project"),
       instanceId: ProviderInstanceId.make("codex"),
-      server: "t3-code-direct",
+      server: "cordon-direct",
       tool: "delegate_task",
     } as const;
     const schedule = { ...delegate, server: "cordon", tool: "schedule_task" } as const;

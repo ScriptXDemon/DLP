@@ -1053,7 +1053,7 @@ describe("Antigravity served reads", () => {
           update: {
             sessionUpdate: "tool_call",
             toolCallId: "call_t3_send",
-            title: "Run mcp_t3-code_send_to_user",
+            title: "Run mcp_cordon_send_to_user",
             kind: "other",
             status: "in_progress",
             rawInput: { message: "Hello", toolSummary: "Send greeting" },
@@ -1070,7 +1070,7 @@ describe("Antigravity served reads", () => {
           update: {
             sessionUpdate: "tool_call",
             toolCallId: "call_t3_proxy_send",
-            title: "Run mcp_t3-code_tool_call",
+            title: "Run mcp_cordon_tool_call",
             kind: "other",
             status: "in_progress",
             rawInput: {

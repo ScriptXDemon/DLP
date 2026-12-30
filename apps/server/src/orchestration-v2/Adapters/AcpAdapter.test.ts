@@ -831,7 +831,7 @@ describe("AcpAdapter", () => {
         const sent = promptTexts.length;
         toolUpdates = [
           u.tcu(`t3-${toolStatus}`, {
-            title: "Run mcp_t3-code_watch_pull_request",
+            title: "Run mcp_cordon_watch_pull_request",
             status: toolStatus,
             rawInput: { ServerName: "cordon", ToolName: "watch_pull_request" },
           }),

@@ -166,7 +166,7 @@ describe("resolveWorkEntryToolPresentation", () => {
       id: "clone",
       createdAt: "2026-09-19T00:00:00.000Z",
       tone: "tool",
-      label: "T3-code.t3_project_clone",
+      label: "Cordon.t3_project_clone",
       toolLifecycleStatus: "inProgress",
       itemType: "dynamic_tool",
       toolData: { output: { isError: true } },
@@ -177,7 +177,7 @@ describe("resolveWorkEntryToolPresentation", () => {
     expect(workEntryDisplayIndicatesToolFailure(entry)).toBe(true);
     const childFailure = {
       ...entry,
-      label: "T3-code.task_status",
+      label: "Cordon.task_status",
       toolLifecycleStatus: "completed" as const,
       toolData: { output: { taskId: "child", status: "failed", summary: "command not found" } },
     };
@@ -188,7 +188,7 @@ describe("resolveWorkEntryToolPresentation", () => {
     // Clients only receive the compact form of a tool's output.
     const watchCall = (output: Record<string, unknown>) =>
       resolveWorkEntryToolPresentation({
-        label: "mcp__t3-code__watch_pull_request",
+        label: "mcp__cordon__watch_pull_request",
         toolLifecycleStatus: "completed",
         toolData: { input, output: compactDynamicToolOutput(output) },
       })?.displayName;
@@ -198,7 +198,7 @@ describe("resolveWorkEntryToolPresentation", () => {
       {
         id: "watch",
         createdAt: "2026-01-01T00:00:00.000Z",
-        label: "mcp__t3-code__watch_pull_request",
+        label: "mcp__cordon__watch_pull_request",
         tone: "tool",
         toolLifecycleStatus: "completed",
         toolData: { input, output: compactDynamicToolOutput({ watching: false, state }) },
@@ -206,7 +206,7 @@ describe("resolveWorkEntryToolPresentation", () => {
     ]);
     expect(group.summary).toBe("Did not watch 1 pull request");
   });
-  it.each(["mcp__t3-code__preview_click", "T3-code.preview_click"])(
+  it.each(["mcp__cordon__preview_click", "Cordon.preview_click"])(
     "recognizes browser tool names across providers: %s",
     (label) => {
       expect(resolveWorkEntryToolPresentation({ label })).toEqual({
