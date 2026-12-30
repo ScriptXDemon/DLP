@@ -33,6 +33,7 @@ const PROGRAMS: &[Program] = &[
     program("Microsoft Copilot", &["mscopilot", "m365copilot"], &["microsoft copilot", "copilot"], &[]),
     program("Perplexity", &["perplexity", "comet"], &["perplexity", "comet"], &["perplexity ai, inc.", "perplexity ai"]),
     program("Grok", &["grok"], &["grok"], &["x.ai corp", "x.ai llc"]),
+    program("T3 Code", &["t3 code", "t3 code (beta)"], &["t3 code", "t3 code (beta)"], &["t3 tools inc"]),
     program("OpenCode", &["opencode"], &["opencode"], &["anomaly innovations, inc"]),
     program("Goose", &["goose", "goosed"], &["goose"], &[]),
     program("Amp", &["amp"], &["amp"], &[]),
@@ -57,6 +58,7 @@ const PROGRAMS: &[Program] = &[
 pub struct Label {
     pub product: String,
     pub signer: String,
+    pub bytes: u64,
 }
 
 pub fn identify(file: &str, label: &Label) -> Option<&'static Program> {
@@ -66,8 +68,10 @@ pub fn identify(file: &str, label: &Label) -> Option<&'static Program> {
     let find = |matches: &dyn Fn(&Program) -> bool| PROGRAMS.iter().find(|program| matches(program));
     // A product name is the best evidence. Common words as file names count only when nothing speaks against them.
     find(&|p| p.products.contains(&product.as_str()))
-        .or_else(|| find(&|p| !signer.is_empty() && p.signers.iter().any(|name| signer.starts_with(name))))
         .or_else(|| if product.is_empty() { find(&|p| p.files.contains(&file)) } else { None })
+        .or_else(|| find(&|p| !signer.is_empty() && p.signers.iter().any(|name| signer.starts_with(name))))
+        // shortcut: Antigravity's `agy.exe` says only that Google signed it, so its size (319 MB) tells it from Google's small tools
+        .or_else(|| if product.is_empty() && signer == "google llc" && label.bytes > 100_000_000 { find(&|p| p.name == "Antigravity") } else { None })
 }
 
 /// Whether `pid` runs under the Cordon app, which starts the same tools with its own check around them.
@@ -176,8 +180,9 @@ mod system {
     }
 
     pub fn label(path: &str) -> Label {
+        let bytes = std::fs::metadata(path).map(|file| file.len()).unwrap_or(0);
         let path = HSTRING::from(path);
-        Label { product: product(&path).unwrap_or_default(), signer: signer(&path).unwrap_or_default() }
+        Label { bytes, product: product(&path).unwrap_or_default(), signer: signer(&path).unwrap_or_default() }
     }
 
     fn product(path: &HSTRING) -> Option<String> {
@@ -250,11 +255,15 @@ mod tests {
 
     #[test]
     fn knows_ai_programs_by_name_product_or_signer() {
-        let named = |file: &str, product: &str, signer: &str| identify(file, &Label { product: product.into(), signer: signer.into() }).map(|p| p.name);
+        let named = |file: &str, product: &str, signer: &str| identify(file, &Label { product: product.into(), signer: signer.into(), bytes: 319_000_000 }).map(|p| p.name);
         assert_eq!(named("codex.exe", "", ""), Some("Codex"));
         assert_eq!(named("notes.exe", "Claude Code", "Anthropic, PBC"), Some("Claude Code"));
         assert_eq!(named("notes.exe", "", "Anthropic, PBC"), Some("Claude"));
         assert_eq!(named("calc.exe", "Antigravity", ""), Some("Antigravity"));
+        assert_eq!(named("notes.exe", "", "Google LLC"), Some("Antigravity"));
+        assert!(identify("adb.exe", &Label { signer: "Google LLC".into(), bytes: 6_000_000, ..Default::default() }).is_none());
+        assert_eq!(named("codex.exe", "", "OpenAI OpCo, LLC"), Some("Codex"));
+        assert_eq!(named("T3 Code (Beta).exe", "T3 Code (Beta)", "T3 Tools Inc"), Some("T3 Code"));
         assert_eq!(named("Cordon.exe", "Cordon", ""), None);
         assert_eq!(named("goose.exe", "Goose Accounting 2024", "Goose Ltd"), None, "another product with a common name");
         assert_eq!(named("git.exe", "Git", "GitHub, Inc."), None);

@@ -40,7 +40,7 @@ The agent adds its own certificate to Windows and becomes the laptop's proxy. Pr
 In the console, open the base policy and set **AI outside Cordon** to Block. Start with "Allow and record" for a week to see what people use.
 
 - AI sites and AI services are refused in every browser and program. Signing in still works, because the tools inside Cordon sign in through the browser.
-- AI programs such as Claude Code, Codex, Cursor, Antigravity and Ollama are ended within a few seconds, also when the file was renamed. The same tools keep running inside Cordon.
+- AI programs such as Claude Code, Codex, Cursor, Antigravity, T3 Code and Ollama are ended within a few seconds, also when the file was renamed. The same tools keep running inside Cordon.
 - A program your company needs goes under **Never opened**. If you run the checking model on laptops, add its program there too, such as `ollama.exe`.
 - **Refuse web connections that go around the laptop agent** also stops programs that ignore the Windows proxy. The agent recognizes the check inside the Cordon app by its hash. When the app has another version than the agent, add the hash of its `cordon-gate.exe` to the allowed versions first, or the app loses its connection.
 
