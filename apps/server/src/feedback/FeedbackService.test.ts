@@ -664,10 +664,7 @@ it.effect("scrubs the caller's private values and sends only the event contract"
       ]);
       yield* feedback.submit({ ...input, subject: "mcp__cordon__t3_thread_read" }, fromThread);
       // Codex's second server, for T3 tools kept out of Code Mode, in both of its forms.
-      for (const subject of [
-        "cordon-direct.t3_thread_read",
-        "mcp__cordon-direct__t3_thread_read",
-      ])
+      for (const subject of ["cordon-direct.t3_thread_read", "mcp__cordon-direct__t3_thread_read"])
         yield* feedback.submit({ ...input, subject }, { source: "cli" });
       expect(
         (yield* listFeedbackReports).map(({ subject, userRequested, sent, threadId }) => ({
