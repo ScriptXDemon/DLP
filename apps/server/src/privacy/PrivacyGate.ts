@@ -169,7 +169,7 @@ function textLeaves(value: unknown, key = ""): string[] {
   return Object.entries(value).flatMap(([name, item]) => textLeaves(item, name));
 }
 
-type Outgoing = Pick<PrivacyCheckInput, "text" | "context" | "attachments" | "redact">;
+type Outgoing = Pick<PrivacyCheckInput, "text" | "context" | "attachments" | "redact" | "approve">;
 
 export const check = Effect.fn("PrivacyGate.check")(function* (
   input: Outgoing,
@@ -184,9 +184,11 @@ export const check = Effect.fn("PrivacyGate.check")(function* (
     ]),
   ].join("\n");
   const scan = (body: object) =>
-    call("/scan", "POST", { ...body, record: options.record }).pipe(
-      Effect.flatMap((value) => decodeScan(value).pipe(Effect.mapError(unreadable))),
-    );
+    call("/scan", "POST", {
+      ...body,
+      record: options.record,
+      approve: input.approve ?? false,
+    }).pipe(Effect.flatMap((value) => decodeScan(value).pipe(Effect.mapError(unreadable))));
   const main = yield* scan({
     text: input.text,
     files: input.attachments.map((attachment) => ({
@@ -200,13 +202,18 @@ export const check = Effect.fn("PrivacyGate.check")(function* (
     name: string,
     { findings, error }: typeof Checked.Type,
   ) => ({ kind, name, findings, error });
-  const items = [
+  const held = (findings: ReadonlyArray<PrivacyFinding>) =>
+    findings.filter(({ mode }) => mode === "warn" || mode === "block");
+  const flagged = (checked: Pick<typeof Checked.Type, "findings" | "error">) =>
+    held(checked.findings).length > 0 || checked.error !== null;
+  const every = [
     item("message", "", main.message),
     ...(context === undefined ? [] : [item("context", "", context)]),
     ...main.files.map((file) => item("attachment", file.name, file.result)),
-  ].filter(({ findings, error }) => findings.length > 0 || error !== null);
-  const flagged = (checked: typeof Checked.Type) =>
-    checked.findings.length > 0 || checked.error !== null;
+  ];
+  const items = every
+    .filter(flagged)
+    .map((checked) => ({ ...checked, findings: held(checked.findings) }));
   const canRedact = (checked: typeof Checked.Type) =>
     !flagged(checked) || (checked.error === null && checked.redactedText !== null);
   const redactable =
@@ -219,6 +226,12 @@ export const check = Effect.fn("PrivacyGate.check")(function* (
     organization: policy.organization,
     items,
     redactable,
+    approvable:
+      items.length > 0 &&
+      items.every(
+        ({ findings, error }) => error === null && findings.every(({ mode }) => mode === "warn"),
+      ),
+    monitored: every.some(({ findings }) => findings.some(({ mode }) => mode === "monitor")),
   };
   if (!input.redact || !redactable) return result;
   const fileSystem = yield* FileSystem.FileSystem;

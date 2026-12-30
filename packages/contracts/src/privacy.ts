@@ -3,6 +3,9 @@ import * as Schema from "effect/Schema";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { OrchestrationMessageContext } from "./composerContext.ts";
 
+export const PrivacyMode = Schema.Literals(["off", "monitor", "warn", "block"]);
+export type PrivacyMode = typeof PrivacyMode.Type;
+
 export const PrivacyFinding = Schema.Struct({
   category: Schema.String,
   label: Schema.String,
@@ -10,6 +13,8 @@ export const PrivacyFinding = Schema.Struct({
   sample: Schema.String,
   source: Schema.String,
   redactable: Schema.Boolean,
+  /** `approved` is a warning the person already accepted. */
+  mode: Schema.Literals(["monitor", "approved", "warn", "block"]),
 });
 export type PrivacyFinding = typeof PrivacyFinding.Type;
 
@@ -28,6 +33,8 @@ export const PrivacyCheckInput = Schema.Struct({
   attachments: Schema.Array(ChatAttachment),
   /** Also build the version with every finding replaced. */
   redact: Schema.optional(Schema.Boolean),
+  /** The person accepted the warning. Blocked data stays blocked. */
+  approve: Schema.optional(Schema.Boolean),
 });
 export type PrivacyCheckInput = typeof PrivacyCheckInput.Type;
 
@@ -37,6 +44,10 @@ export const PrivacyCheckResult = Schema.Struct({
   /** Only what stopped the send. */
   items: Schema.Array(PrivacyCheckItem),
   redactable: Schema.Boolean,
+  /** Everything here is only warned about, so the person may send it anyway. */
+  approvable: Schema.Boolean,
+  /** Private data goes out and is recorded for the administrator. */
+  monitored: Schema.Boolean,
   redacted: Schema.optional(
     Schema.Struct({ text: Schema.String, attachments: Schema.Array(ChatAttachment) }),
   ),
@@ -45,7 +56,20 @@ export type PrivacyCheckResult = typeof PrivacyCheckResult.Type;
 
 export const PrivacyPolicy = Schema.Struct({
   organization: Schema.String,
-  disabledCategories: Schema.Array(Schema.String),
+  /** A category that is not listed is blocked. */
+  modes: Schema.Record(Schema.String, PrivacyMode),
+  exceptions: Schema.Array(Schema.Struct({ who: Schema.Array(Schema.String), mode: PrivacyMode })),
+  trustedSites: Schema.Array(Schema.String),
+  /** Used by the laptop agent; the app only keeps them when it saves. */
+  accounts: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  bypassSites: Schema.Array(Schema.String),
+  bypassApps: Schema.Array(Schema.String),
+  siteRules: Schema.Array(Schema.Struct({ site: Schema.String, mode: PrivacyMode })),
+  categories: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  malwareScan: Schema.Boolean,
+  inspectAll: Schema.Boolean,
+  blockPage: Schema.Struct({ heading: Schema.String, message: Schema.String }),
+  anonymize: Schema.Boolean,
   terms: Schema.Array(Schema.String),
   patterns: Schema.Array(Schema.Struct({ name: Schema.String, regex: Schema.String })),
   allowed: Schema.Array(Schema.String),

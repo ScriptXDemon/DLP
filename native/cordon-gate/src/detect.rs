@@ -1,4 +1,4 @@
-use crate::policy::Policy;
+use crate::policy::{Mode, Policy};
 use base64::Engine as _;
 use regex::Regex;
 use serde::Serialize;
@@ -16,6 +16,7 @@ pub struct Finding {
     pub source: &'static str,
     /// A marking covers the whole document, so cutting the words out does not make it safe.
     pub redactable: bool,
+    pub mode: Mode,
     #[serde(skip)]
     pub start: usize,
     #[serde(skip)]
@@ -345,7 +346,7 @@ impl Detector {
 
     fn scan_plain(&self, text: &str, scope: Scope) -> Vec<Finding> {
         let mut found = Vec::new();
-        for (index, (label, regex)) in self.company.iter().enumerate() {
+        for (index, (label, regex)) in self.company.iter().enumerate().filter(|_| self.policy.enabled("company_term")) {
             let term = index < self.terms;
             for m in regex.find_iter(text).filter(|m| !m.is_empty()) {
                 if term && !own_word(text, m.start(), m.end()) {
@@ -377,6 +378,7 @@ impl Detector {
             sample: mask(&text[start..end]),
             source,
             redactable: category != "confidential_marking",
+            mode: self.policy.mode(category),
             start,
             end,
         }
@@ -420,6 +422,7 @@ pub fn merge(mut found: Vec<Finding>) -> Vec<Finding> {
             Some(last) if finding.start < last.end => {
                 last.end = last.end.max(finding.end);
                 last.redactable &= finding.redactable;
+                last.mode = last.mode.max(finding.mode);
             }
             _ => out.push(finding),
         }

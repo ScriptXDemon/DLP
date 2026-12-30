@@ -1,6 +1,6 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
-import type { PrivacyPolicy, PrivacyState } from "@t3tools/contracts/privacy";
+import { PrivacyMode, type PrivacyPolicy, type PrivacyState } from "@t3tools/contracts/privacy";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
@@ -12,6 +12,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
@@ -31,6 +32,62 @@ const parsePatterns = (text: string) =>
       ? { name: line, regex: line }
       : { name: line.slice(0, at).trim(), regex: line.slice(at + 1).trim() };
   });
+
+/** One entry per line, as `names = mode`. */
+const parseExceptions = (text: string) =>
+  lines(text).map((line) => {
+    const at = line.lastIndexOf("=");
+    const mode = line
+      .slice(at + 1)
+      .trim()
+      .toLowerCase();
+    if (at < 0 || !isMode(mode)) return null;
+    return {
+      who: line
+        .slice(0, at)
+        .split(",")
+        .map((name) => name.trim())
+        .filter(Boolean),
+      mode,
+    };
+  });
+
+const isMode = (value: string): value is PrivacyMode =>
+  (PrivacyMode.literals as ReadonlyArray<string>).includes(value);
+
+function ModeSelect({
+  label,
+  mode,
+  disabled,
+  onChange,
+}: {
+  readonly label: string;
+  readonly mode: PrivacyMode;
+  readonly disabled: boolean;
+  readonly onChange: (mode: PrivacyMode) => void;
+}) {
+  const gt = useGT();
+  const names = {
+    block: gt`Block`,
+    warn: gt`Warn`,
+    monitor: gt({ context: "verb, let private data through and record it" })`Monitor`,
+    off: gt`Off`,
+  };
+  return (
+    <Select value={mode} disabled={disabled} onValueChange={(next) => next && onChange(next)}>
+      <SelectTrigger aria-label={label} className="w-32" size="sm">
+        <SelectValue>{names[mode]}</SelectValue>
+      </SelectTrigger>
+      <SelectPopup>
+        {(["block", "warn", "monitor", "off"] as const).map((value) => (
+          <SelectItem key={value} value={value} label={names[value]}>
+            {names[value]}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
+  );
+}
 
 function ListField({
   label,
@@ -119,11 +176,11 @@ export function PrivacySettingsPanel() {
   return (
     <SettingsPageContainer>
       <SettingsSection
-        title={gt`What is blocked`}
+        title={gt`What is checked`}
         description={
           data.managed
             ? gt`Your administrator set these rules for this computer. They can't be changed here.`
-            : gt`Messages and files are checked on this computer before any AI service gets them.`
+            : gt`Messages and files are checked on this computer before any AI service gets them. Block stops them, Warn asks first, and Monitor sends and records them.`
         }
       >
         {data.categories.map(({ id, label }) => (
@@ -131,17 +188,11 @@ export function PrivacySettingsPanel() {
             key={id}
             title={label}
             control={
-              <Switch
-                aria-label={label}
+              <ModeSelect
+                label={label}
                 disabled={locked}
-                checked={!policy.disabledCategories.includes(id)}
-                onCheckedChange={(checked) =>
-                  void save({
-                    disabledCategories: checked
-                      ? policy.disabledCategories.filter((other) => other !== id)
-                      : [...policy.disabledCategories, id],
-                  })
-                }
+                mode={policy.modes[id] ?? "block"}
+                onChange={(mode) => void save({ modes: { ...policy.modes, [id]: mode } })}
               />
             }
           />
@@ -197,6 +248,40 @@ export function PrivacySettingsPanel() {
             onSave={(text) => void save({ allowed: lines(text) })}
           />
         </SettingsRow>
+        <SettingsRow
+          title={gt`Trusted sites`}
+          description={gt`Nothing sent to these sites is checked. One per line, such as ai.example.com, *.example.com or example.com/upload.`}
+        >
+          <ListField
+            label={gt`Trusted sites`}
+            placeholder="ai.example.com"
+            disabled={locked}
+            value={policy.trustedSites.join("\n")}
+            onSave={(text) => void save({ trustedSites: lines(text) })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title={gt`Exceptions`}
+          description={gt`People who work under another mode. One per line, as Windows user names, an equals sign and block, warn, monitor or off.`}
+        >
+          <ListField
+            label={gt`Exceptions`}
+            placeholder={gt`asha, ravi = monitor`}
+            disabled={locked}
+            value={policy.exceptions
+              .map(({ who, mode }) => `${who.join(", ")} = ${mode}`)
+              .join("\n")}
+            onSave={(text) => {
+              const exceptions = parseExceptions(text).filter((entry) => entry !== null);
+              if (exceptions.length === lines(text).length) return void save({ exceptions });
+              toastManager.add({
+                type: "error",
+                title: gt`The privacy rules were not saved`,
+                description: gt`End each line with block, warn, monitor or off.`,
+              });
+            }}
+          />
+        </SettingsRow>
       </SettingsSection>
 
       <LocalModelSection data={data} locked={locked} saveAi={saveAi} />
@@ -210,7 +295,7 @@ export function PrivacySettingsPanel() {
           </Button>
         }
       >
-        {data.activity.length === 0 ? <SettingsRow title={gt`Nothing blocked yet`} /> : null}
+        {data.activity.length === 0 ? <SettingsRow title={gt`Nothing found yet`} /> : null}
         {data.activity.map((entry, index) => (
           <SettingsRow
             // oxlint-disable-next-line react/no-array-index-key -- two entries can share a time

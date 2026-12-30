@@ -13,13 +13,20 @@ export class PrivacyReviewDeclinedError extends Schema.TaggedError<PrivacyReview
   { message: Schema.String, i18nMessage: MarkedText },
 ) {}
 
-/** Shows what was found. True sends the redacted copy. */
-export type PrivacyReviewer = (result: PrivacyCheckResult) => Promise<boolean>;
+/** Shows what was found and returns what the person chose. */
+export type PrivacyReviewer = (
+  result: PrivacyCheckResult,
+) => Promise<"redact" | "approve" | "edit">;
+
+/** Tells the person that what they send is recorded. */
+export type PrivacyNotifier = () => void;
 
 let reviewer: PrivacyReviewer | undefined;
+let notifier: PrivacyNotifier | undefined;
 
-export function setPrivacyReviewer(next: PrivacyReviewer) {
+export function setPrivacyReviewer(next: PrivacyReviewer, notify: PrivacyNotifier) {
   reviewer = next;
+  notifier = notify;
 }
 
 /** Offers a redacted copy before the send. The server refuses flagged messages either way. */
@@ -29,8 +36,16 @@ export const reviewOutgoing = Effect.fn("EnvironmentCommands.reviewOutgoing")(fu
   const ask = reviewer;
   if (ask === undefined) return outgoing;
   const result = yield* request(WS_METHODS.privacyCheck, outgoing);
-  if (result.allowed) return outgoing;
-  if (yield* Effect.promise(() => ask(result))) {
+  if (result.allowed) {
+    if (result.monitored) notifier?.();
+    return outgoing;
+  }
+  const choice = yield* Effect.promise(() => ask(result));
+  if (choice === "approve") {
+    const approved = yield* request(WS_METHODS.privacyCheck, { ...outgoing, approve: true });
+    if (approved.allowed) return outgoing;
+  }
+  if (choice === "redact") {
     const { redacted } = yield* request(WS_METHODS.privacyCheck, { ...outgoing, redact: true });
     if (redacted !== undefined) {
       return {

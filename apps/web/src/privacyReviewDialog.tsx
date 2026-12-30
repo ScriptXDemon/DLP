@@ -2,6 +2,8 @@ import { setPrivacyReviewer } from "@t3tools/client-runtime/privacy-review";
 import type { PrivacyCheckItem, PrivacyCheckResult } from "@t3tools/contracts/privacy";
 import { T, useGT } from "gt-react";
 
+import { Checkbox } from "./components/ui/checkbox";
+import { toastManager } from "./components/ui/toast";
 import { requestConfirmDialog } from "./confirmDialog";
 
 function ItemFindings({ item }: { readonly item: PrivacyCheckItem }) {
@@ -42,15 +44,29 @@ function ItemFindings({ item }: { readonly item: PrivacyCheckItem }) {
 const foundPrivateData = (result: PrivacyCheckResult) =>
   result.items.some((item) => item.findings.length > 0);
 
-function Findings({ result }: { readonly result: PrivacyCheckResult }) {
+function Findings({
+  result,
+  onRedactChange,
+}: {
+  readonly result: PrivacyCheckResult;
+  readonly onRedactChange: (redact: boolean) => void;
+}) {
   return (
     <div className="space-y-4">
       {result.items.map((item, index) => (
         // oxlint-disable-next-line react/no-array-index-key -- two files can share a name, and the list never changes
         <ItemFindings key={`${item.kind}:${index}`} item={item} />
       ))}
+      {result.approvable && result.redactable ? (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox defaultChecked onCheckedChange={onRedactChange} />
+          <T>Replace private values with placeholders</T>
+        </label>
+      ) : null}
       <p className="text-sm text-muted-foreground">
-        {!foundPrivateData(result) ? (
+        {result.approvable ? (
+          <T>Your administrator can see that this was found and what you chose.</T>
+        ) : !foundPrivateData(result) ? (
           <T>Try again, or ask the person who manages Cordon to check the privacy settings.</T>
         ) : result.redactable ? (
           <T>
@@ -65,16 +81,39 @@ function Findings({ result }: { readonly result: PrivacyCheckResult }) {
   );
 }
 
-setPrivacyReviewer((result) => {
-  const answer = requestConfirmDialog("", {
-    title: foundPrivateData(result) ? (
+async function review(result: PrivacyCheckResult) {
+  let redact = result.redactable;
+  const confirmed = await requestConfirmDialog("", {
+    title: result.approvable ? (
+      <T>Private data found. Send it?</T>
+    ) : foundPrivateData(result) ? (
       <T>Private data found. Nothing was sent.</T>
     ) : (
       <T>The privacy check could not finish. Nothing was sent.</T>
     ),
     cancelLabel: <T>Edit message</T>,
-    confirmLabel: result.redactable ? <T>Redact and send</T> : null,
-    details: <Findings result={result} />,
+    confirmLabel: result.approvable ? (
+      <T>Send</T>
+    ) : result.redactable ? (
+      <T>Redact and send</T>
+    ) : null,
+    details: (
+      <Findings
+        result={result}
+        onRedactChange={(next) => {
+          redact = next;
+        }}
+      />
+    ),
   });
-  return answer ?? Promise.resolve(false);
+  if (!confirmed) return "edit";
+  return redact ? "redact" : "approve";
+}
+
+setPrivacyReviewer(review, () => {
+  toastManager.add({
+    type: "info",
+    title: <T>Private data was sent and recorded</T>,
+    description: <T>Your administrator can see what kind of data it was.</T>,
+  });
 });

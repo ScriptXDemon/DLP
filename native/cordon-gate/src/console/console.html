@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cordon console</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f6f6f5; --card: #fff; --ink: #191919; --soft: #666; --line: #e7e7e7; --accent: #1f6fc9; --on-accent: #fff; --bad: #b92c2d;
+    --blocked: #257de0; --redacted: #f47230; --warned: #00b894; --approved: #f2a600; --monitored: #ee7fac;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #111; --card: #191919; --ink: #efefef; --soft: #9c9c9c; --line: #303030; --accent: #6db0f5; --on-accent: #111; --bad: #f08a8b;
+      --blocked: #338ced; --redacted: #e76624; --warned: #00a888; --approved: #d28e05; --monitored: #e24d8b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, "Segoe UI", sans-serif; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  input:not([type="checkbox"]), select, textarea { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; max-width: 100%; }
+  textarea { width: 100%; min-height: 76px; resize: vertical; }
+  button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--soft); }
+  button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  button.link { border: 0; background: none; padding: 0; color: var(--accent); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a { color: var(--accent); }
+  h1 { font-size: 21px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 0 0 8px; } p { margin: 0 0 10px; }
+  .soft { color: var(--soft); } .bad { color: var(--bad); }
+  .frame { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100vh; }
+  nav { border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+  nav b { font-size: 16px; padding: 0 10px 12px; }
+  nav a { padding: 6px 10px; border-radius: 6px; text-decoration: none; color: inherit; }
+  nav a:hover { background: var(--line); } nav a[aria-current] { background: var(--line); font-weight: 600; }
+  nav .foot { margin-top: auto; padding: 12px 10px 0; display: grid; gap: 8px; overflow-wrap: anywhere; }
+  main { padding: 24px 28px 60px; max-width: 1240px; width: 100%; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 14px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .row.top { align-items: start; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
+  .tiles .card { margin: 0; } .tiles strong { display: block; font-size: 26px; line-height: 1.2; }
+  .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; } .pair .card { margin: 0; }
+  .scroll { overflow-x: auto; } table { border-collapse: collapse; width: 100%; }
+  th { text-align: left; font-weight: 600; color: var(--soft); } th, td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td { overflow-wrap: anywhere; } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .field { display: grid; gap: 4px; margin: 0 0 12px; max-width: 520px; } .field.wide { max-width: none; } .field > span { font-weight: 600; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; }
+  .bars { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; } .bars i { display: block; height: 6px; border-radius: 0 4px 4px 0; background: var(--blocked); margin-top: 2px; }
+  .chart { position: relative; } .chart svg { display: block; width: 100%; } .chart text { fill: var(--soft); font-size: 12px; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 16px #0003; white-space: nowrap; z-index: 2; }
+  .secret { font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; padding: 10px; border: 1px dashed var(--soft); border-radius: 6px; }
+  .door { max-width: 400px; margin: 10vh auto; padding: 0 16px; } .door .field input { width: 100%; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } summary { cursor: pointer; }
+  #say { position: fixed; right: 20px; bottom: 20px; max-width: 420px; z-index: 5; } #say:empty { display: none; }
+  @media (max-width: 760px) {
+    .frame { grid-template-columns: minmax(0, 1fr); }
+    nav { flex-flow: row wrap; border-right: 0; border-bottom: 1px solid var(--line); } nav b, nav .foot { width: 100%; padding-bottom: 4px; }
+    main { padding: 18px 16px 60px; }
+  }
+</style>
+<body>
+<div id="app"></div>
+<div id="say" role="status"></div>
+<script>
+"use strict";
+const ACTIONS = { blocked: "Blocked", redacted: "Redacted", warned: "Held for a decision", approved: "Sent after a warning", monitored: "Recorded only" };
+const MODES = { block: "Block", warn: "Warn", monitor: "Monitor", off: "Off" };
+const DAY = 86400000;
+let me, company = 0;
+
+/* Builds elements from text, so nothing a laptop reports can become markup. */
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props ?? {})) {
+    if (value === undefined || value === false) continue;
+    if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else if (key in el && key !== "list" && key !== "style") el[key] = value;
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  el.append(...children.flat(9).filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+const svg = (tag, props, ...children) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(props)) el.setAttribute(key, value);
+  el.append(...children);
+  return el;
+};
+
+async function api(path, body, method) {
+  const response = await fetch("/api/" + path, {
+    method: method ?? (body === undefined ? "GET" : "POST"),
+    headers: { "x-cordon": "1", "x-company": String(company), ...(body !== undefined && { "content-type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const type = response.headers.get("content-type") ?? "";
+  const answer = type.includes("json") ? await response.json() : await response.blob();
+  if (response.status === 401 && me) { me = undefined; start(); }
+  if (!response.ok) throw new Error(answer.error ?? "The console answered " + response.status + ".");
+  return answer;
+}
+
+let quiet;
+function say(text, bad) {
+  clearTimeout(quiet);
+  document.getElementById("say").replaceChildren(h("div", { className: "card" + (bad ? " bad" : "") }, text));
+  quiet = setTimeout(() => document.getElementById("say").replaceChildren(), bad ? 9000 : 4000);
+}
+
+/* A button that waits for its work and shows why it failed. */
+function button(label, work, props) {
+  return h("button", { type: "button", ...props, onclick: async (event) => {
+    const el = event.currentTarget;
+    el.disabled = true;
+    try { await work(); } catch (error) { say(error.message, true); }
+    el.disabled = false;
+  } }, label);
+}
+const ask = (question, work) => async () => { if (confirm(question)) await work(); };
+async function save(name, path) {
+  const link = h("a", { href: URL.createObjectURL(await api(path)), download: name });
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+const field = (label, control, hint, wide) => h("label", { className: "field" + (wide ? " wide" : "") }, h("span", null, label), control, hint && h("small", { className: "soft" }, hint));
+const input = (value, props) => h("input", { type: "text", value: value ?? "", ...props });
+const select = (options, value, props) => {
+  const el = h("select", props, Object.entries(options).map(([id, label]) => h("option", { value: id }, label)));
+  el.value = value;
+  return el;
+};
+const when = (at) => at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never";
+const size = (n) => { const unit = n < 1e3 ? 0 : n < 1e6 ? 1 : n < 1e9 ? 2 : 3; return (n / 1000 ** unit).toLocaleString(undefined, { maximumFractionDigits: unit ? 1 : 0 }) + [" B", " KB", " MB", " GB"][unit]; };
+const count = (n) => (n ?? 0).toLocaleString();
+const mark = (action) => [h("span", { className: "key", style: "background:var(--" + (ACTIONS[action] ? action : "line") + ")" }), ACTIONS[action] ?? action];
+const label = (id) => me.categories.find((c) => c.id === id)?.label ?? id;
+const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+const names = (text) => text.split(",").map((name) => name.trim()).filter(Boolean);
+/* Columns are [title, cell, isNumber]. */
+function table(rows, columns, empty) {
+  if (!rows.length) return h("p", { className: "soft" }, empty);
+  return h("div", { className: "scroll" }, h("table", null,
+    h("thead", null, h("tr", null, columns.map(([title, , number]) => h("th", { className: number ? "n" : "", scope: "col" }, title)))),
+    h("tbody", null, rows.map((row) => h("tr", null, columns.map(([, cell, number]) => h("td", { className: number ? "n" : "" }, cell(row))))))));
+}
+const title = (text, about, ...right) => h("div", { className: "row", style: "justify-content:space-between" }, h("div", null, h("h1", null, text), about && h("p", { className: "soft" }, about)), h("div", { className: "row" }, right));
+const period = (days, change) => select({ 1: "Last day", 7: "Last 7 days", 30: "Last 30 days", 90: "Last 90 days" }, days, { ariaLabel: "Period", onchange: (e) => change(e.target.value) });
+const secret = (about, value) => h("div", { className: "card" }, h("p", null, about), h("div", { className: "secret" }, value));
+const can = (role) => ["viewer", "analyst", "admin"].indexOf(me.role) >= ["viewer", "analyst", "admin"].indexOf(role);
+
+/* ---- Signing in ---- */
+
+function door(heading, about, fields, action, work, below) {
+  const inputs = fields.map(([text, type, auto, hint]) => [h("input", { type, autocomplete: auto, required: true }), text, hint]);
+  const form = h("form", { onsubmit: async (event) => {
+    event.preventDefault();
+    const go = form.querySelector("button");
+    go.disabled = true;
+    try { await work(...inputs.map(([el]) => el.value)); } catch (error) { say(error.message, true); }
+    go.disabled = false;
+  } }, inputs.map(([el, text, hint]) => field(text, el, hint)), h("button", { className: "main" }, action));
+  document.getElementById("app").replaceChildren(h("div", { className: "door" }, h("div", { className: "card" }, h("h1", null, heading), h("p", { className: "soft" }, about), form, below)));
+  inputs[0][0].focus();
+}
+
+const signIn = () => door("Cordon console", "Sign in to manage your company's rules.", [["Email", "email", "username"], ["Password", "password", "current-password"]], "Sign in",
+  async (email, password) => { await api("login", { email, password }); await start(); });
+
+async function start() {
+  const invited = location.hash.startsWith("#invite=") && location.hash.slice(8);
+  if (invited) return door("Accept your invitation", "Choose the password you will sign in with.", [["New password", "password", "new-password", "At least 12 characters"]], "Continue",
+    async (password) => { await api("accept", { code: invited, password }); history.replaceState(null, "", "/"); signIn(); });
+  try {
+    if ((await api("state")).new) return door("Set up Cordon", "The setup code is in the output of the server you just started.",
+      [["Setup code", "text", "off"], ["Company name", "text", "organization"], ["Your email", "email", "username"], ["Password", "password", "new-password", "At least 12 characters"]], "Set up",
+      async (code, name, email, password) => { await api("setup", { code, company: name, email, password }); await start(); });
+    me = await api("me");
+    company = me.company;
+  } catch { return signIn(); }
+  frame();
+}
+
+/* ---- The frame around every page ---- */
+
+const PAGES = {
+  overview: ["Overview", overview], events: ["Findings", events], usage: ["App use", usage], policies: ["Policies", policies], test: ["Policy tester", tester],
+  files: ["Cloud drives", files], apps: ["Connected apps", apps], people: ["People", people], devices: ["Laptops", devices], ask: ["Assistant", assistant], admins: ["Administrators", admins], keys: ["API keys", keys], log: ["Audit log", log], settings: ["Settings", settings],
+};
+
+function frame() {
+  const switcher = select(Object.fromEntries(me.companies.map((c) => [c.id, c.name])), company, { ariaLabel: "Company", onchange: async (e) => { company = Number(e.target.value); me = await api("me"); frame(); } });
+  const add = button("Add a company", async () => {
+    const name = prompt("Name of the new company");
+    if (!name) return;
+    company = (await api("companies", { name })).id;
+    me = await api("me");
+    frame();
+  }, { className: "link" });
+  document.getElementById("app").replaceChildren(h("div", { className: "frame" },
+    h("nav", { ariaLabel: "Pages" }, h("b", null, "Cordon"),
+      Object.entries(PAGES).filter(([id]) => id !== "settings" || can("admin")).map(([id, [name]]) => h("a", { href: "#" + id }, name)),
+      h("div", { className: "foot" }, me.companies.length > 1 ? switcher : h("span", null, me.companies[0]?.name), can("admin") && h("div", null, add),
+        h("small", { className: "soft" }, me.name + " (" + me.role + ")"), h("div", null, button("Sign out", async () => { await api("logout", {}); me = undefined; signIn(); }, { className: "link" })))),
+    h("main", { id: "main" })));
+  go();
+}
+
+let turn = 0;
+async function go() {
+  if (!me) return start();
+  const [id, ...rest] = location.hash.slice(1).split("?");
+  const page = PAGES[id] ? id : "overview";
+  const main = document.getElementById("main");
+  document.querySelectorAll("nav a").forEach((a) => a.hash === "#" + page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  const mine = ++turn;
+  let content;
+  try { content = await PAGES[page][1](Object.fromEntries(new URLSearchParams(rest.join("?")))); }
+  catch (error) { content = h("p", { className: "bad" }, error.message); }
+  // A slower page that was left must not replace the newer one.
+  if (mine === turn) main.replaceChildren(...[content].flat());
+}
+addEventListener("hashchange", go);
+const open = (page, query) => { const next = "#" + page + (query ? "?" + new URLSearchParams(query) : ""); location.hash === next ? go() : (location.hash = next); };
+
+/* ---- Overview ---- */
+
+async function overview({ days = 7 }) {
+  const data = await api("overview?days=" + days);
+  const of = (action) => data.actions.find((a) => a.name === action)?.count ?? 0;
+  const tile = (name, value, about) => h("div", { className: "card" }, h("span", { className: "soft" }, name), h("strong", null, value), h("small", { className: "soft" }, about));
+  const top = (name, rows, text, key) => h("div", { className: "card" }, h("h2", null, name), rows.length
+    ? h("div", { className: "bars" }, rows.map((row) => [h("div", null, key ? h("a", { href: "#events?" + new URLSearchParams({ [key]: row.name }) }, text(row.name)) : text(row.name), h("i", { style: "width:" + 100 * row.count / rows[0].count + "%" })), h("span", null, count(row.count))]))
+    : h("p", { className: "soft" }, "Nothing found in this period."));
+  return [
+    title("Overview", "Private data found on its way out of the company.", period(days, (d) => open("overview", { days: d }))),
+    h("div", { className: "tiles" },
+      tile("Blocked", count(of("blocked")), "Not sent"), tile("Redacted", count(of("redacted")), "Sent with private parts replaced"),
+      tile("Held for a decision", count(of("warned")), count(of("approved")) + " sent after a warning"), tile("Recorded only", count(of("monitored")), "Sent, no one was stopped"),
+      tile("Laptops", count(data.devices.active) + " of " + count(data.devices.all), "Seen in the last day" + (data.devices.disabled ? ", " + data.devices.disabled + " turned off" : ""))),
+    daily(data.days, Number(days)),
+    h("div", { className: "pair" }, top("Kinds of data", data.categories, label), top("Apps", data.apps, (name) => name || "Site rule", "app"), top("People", data.users, (name) => name || "No name recorded", "user")),
+  ];
+}
+
+function daily(rows, days) {
+  const last = Math.floor(Date.now() / DAY);
+  const all = Array.from({ length: Math.max(days, 7) }, (_, i) => {
+    const day = last - Math.max(days, 7) + 1 + i;
+    const found = Object.fromEntries(rows.filter((r) => r.day === day).map((r) => [r.action, r.count]));
+    return { day, found, total: Object.keys(ACTIONS).reduce((sum, a) => sum + (found[a] ?? 0), 0) };
+  });
+  const date = (day) => new Date(day * DAY).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
+  const most = Math.max(...all.map((d) => d.total));
+  const card = h("div", { className: "card" }, h("h2", null, "Findings per day"));
+  if (!most) { card.append(h("p", { className: "soft" }, "Nothing found in this period.")); return card; }
+  const W = 960, H = 220, left = 44, bottom = 24, high = H - bottom - 10;
+  const raw = most / 4, power = 10 ** Math.floor(Math.log10(raw)), step = Math.max(1, [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw));
+  const ceiling = Math.ceil(most / step) * step, y = (n) => 10 + high - high * n / ceiling;
+  const slot = (W - left) / all.length, width = Math.min(24, slot * 0.7);
+  const tip = h("div", { className: "tip", hidden: true });
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Findings per day, by what happened. The same numbers are in the table below." });
+  for (let n = 0; n <= ceiling; n += step) {
+    chart.append(svg("line", { x1: left, x2: W, y1: y(n), y2: y(n), stroke: "var(--line)" }), svg("text", { x: left - 8, y: y(n) + 4, "text-anchor": "end" }, count(n)));
+  }
+  all.forEach((d, i) => {
+    const x = left + slot * i + (slot - width) / 2;
+    const present = Object.keys(ACTIONS).filter((a) => d.found[a]);
+    let sum = 0;
+    present.forEach((action, at) => {
+      const low = y(sum), up = y(sum += d.found[action]);
+      const tall = Math.max(1, low - up - (at ? 2 : 0)), topmost = at === present.length - 1, r = topmost ? Math.min(4, tall, width / 2) : 0;
+      const base = low - (at ? 2 : 0), head = base - tall;
+      chart.append(svg("path", { fill: `var(--${action})`, d: `M${x},${base}V${head + r}q0,${-r} ${r},${-r}h${width - 2 * r}q${r},0 ${r},${r}V${base}z` }));
+    });
+    if (i % Math.ceil(all.length / 10) === 0) chart.append(svg("text", { x: x + width / 2, y: H - 6, "text-anchor": "middle" }, date(d.day)));
+    const target = svg("rect", { x: left + slot * i, y: 0, width: slot, height: H, fill: "transparent" });
+    target.addEventListener("pointerenter", () => {
+      tip.replaceChildren(h("b", null, date(d.day)), ...(present.length ? present.map((a) => h("div", null, mark(a), ": " + count(d.found[a]))) : [h("div", null, "Nothing found")]));
+      tip.hidden = false;
+      const at = (left + slot * (i + 0.5)) / W * chart.clientWidth;
+      tip.style.top = "0";
+      tip.style.left = (at > chart.clientWidth / 2 ? at - tip.offsetWidth - 14 : at + 14) + "px";
+    });
+    chart.append(target);
+  });
+  chart.addEventListener("pointerleave", () => { tip.hidden = true; });
+  card.append(h("div", { className: "legend" }, Object.keys(ACTIONS).map((a) => h("span", null, mark(a)))), h("div", { className: "chart" }, chart, tip),
+    h("details", null, h("summary", { className: "soft" }, "Show as a table"), table(all.filter((d) => d.total), [["Day (UTC)", (d) => date(d.day)], ...Object.entries(ACTIONS).map(([a, name]) => [name, (d) => count(d.found[a]), true])], "")));
+  return card;
+}
+
+/* ---- Findings ---- */
+
+async function events(query) {
+  const base = new URLSearchParams(Object.entries(query).filter(([, value]) => value));
+  const PAGE = 100;
+  const fetchPage = (before) => { const q = new URLSearchParams(base); q.set("limit", PAGE); if (before) q.set("before", before); return api("events?" + q); };
+  const rows = await fetchPage();
+  const text = input(query.text, { type: "search", placeholder: "Person, app, file or kind of data", size: 32, ariaLabel: "Search" });
+  const action = select({ "": "Any action", ...ACTIONS }, query.action ?? "", { ariaLabel: "Action" });
+  const span = select({ "": "Any time", 1: "Last day", 7: "Last 7 days", 30: "Last 30 days" }, "", { ariaLabel: "Period" });
+  if (query.since) span.value = String(Math.round((Date.now() - query.since) / DAY));
+  const search = h("form", { className: "row", onsubmit: (e) => {
+    e.preventDefault();
+    open("events", Object.fromEntries(Object.entries({ user: query.user, app: query.app, text: text.value, action: action.value, since: span.value && Date.now() - span.value * DAY }).filter(([, v]) => v)));
+  } }, text, action, span, h("button", null, "Search"), ["user", "app"].filter((k) => query[k]).map((k) => button("Clear " + query[k], () => { const { [k]: _, ...others } = query; open("events", others); })));
+  const holder = h("div");
+  const show = () => holder.replaceChildren(table(rows, [
+    ["Time", (e) => when(e.at)], ["Person", (e) => h("div", null, e.user || "Not recorded", h("br"), h("small", { className: "soft" }, e.device))],
+    ["Where", (e) => h("div", null, e.app || e.place, h("br"), h("small", { className: "soft" }, [e.app && e.place, e.process, e.file].filter(Boolean).join(", ")))],
+    ["What happened", (e) => h("div", null, mark(e.action))],
+    ["Found", (e) => h("div", null, e.summary && h("div", null, e.summary), (e.findings ?? []).map((f) => h("div", null, h("small", null, f.label + ": " + f.sample))), e.detail && h("small", { className: "soft" }, e.detail))],
+  ], "Nothing matches."), rows.length && rows.length % PAGE === 0 ? button("Show older", async () => { const older = await fetchPage(rows.at(-1).id); rows.push(...older); show(); if (!older.length) say("That is everything."); }) : "");
+  show();
+  return [title("Findings", "Secrets are shown masked. The laptops never send the real value.", button("Download CSV", () => save("cordon-events.csv", "events.csv?" + base))), h("div", { className: "card" }, search), h("div", { className: "card" }, holder)];
+}
+
+/* ---- App use ---- */
+
+async function usage({ days = 7, kind = "ai" }) {
+  const rows = (await api("usage?days=" + days)).filter((r) => r.kind === kind);
+  const byApp = new Map();
+  for (const row of rows) {
+    const app = byApp.get(row.app) ?? { name: row.name, people: 0, requests: 0, sent: 0, received: 0 };
+    app.people += 1;
+    for (const key of ["requests", "sent", "received"]) app[key] += row[key];
+    byApp.set(row.app, app);
+  }
+  const numbers = [["Requests", (r) => count(r.requests), true], ["Sent", (r) => size(r.sent), true], ["Received", (r) => size(r.received), true]];
+  return [
+    title("App use", "Which services people use, including ones nobody approved.", select({ ai: "AI apps", mcp: "MCP servers", cloud: "Other sites" }, kind, { ariaLabel: "Kind", onchange: (e) => open("usage", { days, kind: e.target.value }) }),
+      period(days, (d) => open("usage", { days: d, kind })), button("Download CSV", () => save("cordon-usage.csv", "usage.csv?days=" + days))),
+    h("div", { className: "card" }, h("h2", null, "By app"), table([...byApp.values()].sort((a, b) => b.requests - a.requests), [["App", (r) => r.name], ["People", (r) => count(r.people), true], ...numbers], "No use recorded in this period.")),
+    h("div", { className: "card" }, h("h2", null, "By person"), table(rows.slice(0, 300), [["Person", (r) => r.user || "Not recorded"], ["App", (r) => r.name], ...numbers], "No use recorded in this period."), rows.length > 300 && h("p", { className: "soft" }, "Showing the 300 busiest of " + count(rows.length) + ". The CSV has all.")),
+  ];
+}
+
+/* ---- Policies ---- */
+
+/* An editable list of rows. `make` returns [elements, read]. */
+function rowsOf(values, make, empty, addLabel) {
+  const live = [], holder = h("div");
+  const add = (value) => {
+    const [elements, read] = make(value);
+    const row = h("div", { className: "row", style: "margin-bottom:8px" }, elements, button("Remove", () => { live.splice(live.indexOf(read), 1); row.remove(); }));
+    live.push(read);
+    holder.append(row);
+  };
+  values.forEach(add);
+  return [h("div", null, holder, button(addLabel, () => add(empty))), () => live.map((read) => read())];
+}
+const listArea = (values, hint, ariaLabel) => { const el = h("textarea", { value: (values ?? []).join("\n"), ariaLabel, spellcheck: false }); return [h("div", null, h("p", { className: "soft" }, hint), el), () => lines(el.value)]; };
+
+/* Each part: [title, keys it owns, builder(value) -> [element, read]]. Read returns the keys. */
+const PARTS = [
+  ["What happens to private data", ["modes"], (p) => {
+    const picks = me.categories.map((c) => [c, select(MODES, p.modes?.[c.id] ?? "block", { ariaLabel: c.label })]);
+    return [h("div", null, h("p", { className: "soft" }, "Block stops it. Warn lets the person decide. Monitor sends and records it."), h("div", { className: "grid" }, picks.map(([c, el]) => [h("span", null, c.label), el]))), () => ({ modes: Object.fromEntries(picks.map(([c, el]) => [c.id, el.value])) })];
+  }],
+  ["Exceptions for people and groups", ["exceptions"], (p) => {
+    const [el, read] = rowsOf(p.exceptions ?? [], (e) => {
+      const who = input(e.who.join(", "), { size: 44, placeholder: "asha@company.in, Legal", ariaLabel: "People or groups" }), mode = select(MODES, e.mode, { ariaLabel: "Mode" });
+      return [[who, mode], () => ({ who: names(who.value), mode: mode.value })];
+    }, { who: [], mode: "monitor" }, "Add an exception");
+    return [el, () => ({ exceptions: read().filter((e) => e.who.length) })];
+  }],
+  ["Trusted sites", ["trustedSites"], (p) => { const [el, read] = listArea(p.trustedSites, "Private data may go to these. One per line: host, *.host or host/path.", "Trusted sites"); return [el, () => ({ trustedSites: read() })]; }],
+  ["Your own words and patterns", ["terms", "patterns", "allowed"], (p) => {
+    const [terms, readTerms] = listArea(p.terms, "Words that must never leave, such as project names and customers. One per line.", "Blocked words");
+    const [patterns, readPatterns] = rowsOf(p.patterns ?? [], (v) => {
+      const name = input(v.name, { placeholder: "Name", ariaLabel: "Pattern name" }), regex = input(v.regex, { placeholder: "Regular expression", size: 36, ariaLabel: "Regular expression", spellcheck: false });
+      return [[name, regex], () => ({ name: name.value.trim(), regex: regex.value })];
+    }, { name: "", regex: "" }, "Add a pattern");
+    const [allowed, readAllowed] = listArea(p.allowed, "Values that are always safe, or @domain for a whole mail domain. One per line.", "Allowed values");
+    return [h("div", null, terms, h("br"), patterns, h("br"), allowed), () => ({ terms: readTerms(), patterns: readPatterns().filter((v) => v.regex), allowed: readAllowed() })];
+  }],
+  ["Company accounts only", ["accounts"], (p) => {
+    const rows = me.services.map((s) => [s, input((p.accounts?.[s.id] ?? []).join(", "), { size: 44, placeholder: s.entry })]);
+    return [h("div", null, h("p", { className: "soft" }, "People can sign in to these services only with the accounts you list, separated by commas. Leave a service empty to allow any account."), rows.map(([s, el]) => field(s.label, el))),
+      () => ({ accounts: Object.fromEntries(rows.map(([s, el]) => [s.id, names(el.value)]).filter(([, list]) => list.length)) })];
+  }],
+  ["Sites to block or warn about", ["siteRules", "categories"], (p) => {
+    const own = p.categories ?? {};
+    const kinds = { "": "One site", ...Object.fromEntries(Object.keys(own).map((name) => ["category:" + name, name + " (yours)"])), ...Object.fromEntries(me.siteCategories.map((c) => ["category:" + c.id, c.label])) };
+    const [rules, readRules] = rowsOf(p.siteRules ?? [], (r) => {
+      const isKind = r.site.startsWith("category:");
+      const kind = select(kinds, isKind ? r.site : "", { ariaLabel: "Site or category", onchange: () => { site.hidden = Boolean(kind.value); } });
+      const site = input(isKind ? "" : r.site, { size: 36, placeholder: "example.com or *.example.com", ariaLabel: "Site", spellcheck: false, hidden: isKind }), mode = select({ ...MODES, off: "Allow" }, r.mode, { ariaLabel: "Mode" });
+      return [[kind, site, mode], () => ({ site: kind.value || site.value.trim(), mode: mode.value })];
+    }, { site: "", mode: "block" }, "Add a rule");
+    const [mine, readMine] = rowsOf(Object.entries(own), ([name, sites]) => {
+      const title = input(name, { placeholder: "Name", ariaLabel: "Category name" }), list = input(sites.join(", "), { size: 50, placeholder: "example.com, *.example.org", ariaLabel: "Sites in it", spellcheck: false });
+      return [[title, list], () => [title.value.trim(), names(list.value)]];
+    }, ["", []], "Add a category of your own");
+    return [h("div", null, h("p", { className: "soft" }, "The first rule that matches decides, so put sites you allow above a category you block. Save a new category before you use it in a rule."), rules, h("br"), h("h2", null, "Your own categories"), mine,
+      h("p", { className: "soft", style: "margin-top:12px" }, "The other categories come from lists by Université Toulouse Capitole, CC BY-SA 4.0.")), () => ({ siteRules: readRules().filter((r) => r.site), categories: Object.fromEntries(readMine().filter(([name]) => name)) })];
+  }],
+  ["Malware", ["malwareScan", "inspectAll"], (p) => {
+    const scan = h("input", { type: "checkbox", checked: p.malwareScan ?? false }), all = h("input", { type: "checkbox", checked: p.inspectAll ?? false });
+    return [h("div", null, h("p", { className: "soft" }, "To block known malware and phishing sites, add those categories as site rules."), h("label", { className: "row" }, scan, "Check downloads with the laptop's antivirus, up to 96 MB each"),
+      h("label", { className: "row" }, all, "Open the traffic of every site, so downloads from anywhere are checked. Apps that refuse this belong under Never opened.")), () => ({ malwareScan: scan.checked, inspectAll: all.checked })];
+  }],
+  ["Never opened", ["bypassSites", "bypassApps"], (p) => {
+    const [sites, readSites] = listArea(p.bypassSites, "Sites whose traffic Cordon passes on unread. Nothing sent there is checked. One per line.", "Sites passed on unread");
+    const [apps, readApps] = listArea(p.bypassApps, "Programs whose traffic is passed on unread, such as backup.exe. One per line.", "Programs passed on unread");
+    return [h("div", null, sites, h("br"), apps), () => ({ bypassSites: readSites(), bypassApps: readApps() })];
+  }],
+  ["Local checking model", ["ai"], (p) => {
+    const ai = p.ai ?? {}, on = h("input", { type: "checkbox", checked: ai.enabled ?? false }), url = input(ai.url ?? "http://127.0.0.1:11434/v1", { size: 44 }), model = input(ai.model), more = h("textarea", { value: ai.instructions ?? "" });
+    return [h("div", null, h("label", { className: "row", style: "margin-bottom:10px" }, on, "Also check with a local AI model, for names and plans that no pattern can find"), field("Address", url, "Must be this computer or a private network address."), field("Model", model), field("Company rules in plain words", more)),
+      () => ({ ai: { enabled: on.checked, url: url.value.trim(), model: model.value.trim(), instructions: more.value } })];
+  }],
+  ["Block page and privacy", ["blockPage", "anonymize"], (p) => {
+    const head = input(p.blockPage?.heading, { size: 44 }), text = h("textarea", { value: p.blockPage?.message ?? "" }), hide = h("input", { type: "checkbox", checked: p.anonymize ?? false });
+    return [h("div", null, field("Heading people see", head), field("Message people see", text, "For example, whom to contact."), h("label", { className: "row" }, hide, "Leave people's names out of findings and do not count their app use")),
+      () => ({ blockPage: { heading: head.value.trim(), message: text.value.trim() }, anonymize: hide.checked })];
+  }],
+];
+
+async function policies({ id }) {
+  const all = await api("policies"), base = all.find((p) => p.base);
+  if (id === undefined) return [
+    title("Policies", "A policy sets only what differs; the base policy supplies the rest.", can("admin") && button("New policy", () => open("policies", { id: "new" }), { className: "main" })),
+    h("div", { className: "card" }, table(all, [["Policy", (p) => h("a", { href: "#policies?id=" + p.id }, p.name)], ["Applies to", (p) => p.base ? "Everyone without a policy of their own" : p.people.join(", ") || "Nobody yet"],
+      ["Sets itself", (p) => p.base ? "Everything" : PARTS.filter(([, keys]) => keys.some((k) => k in p.own)).map(([name]) => name).join(", ") || "Nothing"]], "")),
+  ];
+  const policy = id === "new" ? { name: "", own: {}, people: [] } : all.find((p) => p.id === Number(id));
+  if (!policy) throw new Error("This policy no longer exists.");
+  const admin = can("admin"), name = input(policy.name, { size: 40, disabled: !admin }), who = h("textarea", { value: policy.people.join("\n"), disabled: !admin });
+  const parts = PARTS.map(([heading, keys, build]) => {
+    const allowed = admin || (can("analyst") && ["exceptions", "trustedSites"].includes(keys[0]));
+    const own = h("input", { type: "checkbox", checked: Boolean(policy.base) || keys.some((k) => k in policy.own), disabled: !allowed });
+    let read;
+    const body = h("fieldset");
+    const fill = () => { const [el, r] = build(own.checked ? { ...base.own, ...policy.own } : base.own); read = r; body.replaceChildren(el); body.disabled = !own.checked || !allowed; };
+    fill();
+    own.addEventListener("change", fill);
+    return { keys, allowed, read: () => own.checked ? read() : {}, el: h("details", { className: "card", open: own.checked && keys[0] === "modes" }, h("summary", null, h("b", null, heading)), h("div", { style: "margin-top:12px" }, !policy.base && h("label", { className: "row", style: "margin-bottom:12px" }, own, "Set this here instead of using the base policy"), body)) };
+  });
+  const store = async () => {
+    // Parts this person may not change go back exactly as they came.
+    const own = { ...policy.own };
+    for (const part of parts.filter((p) => p.allowed)) { part.keys.forEach((k) => delete own[k]); Object.assign(own, part.read()); }
+    const saved = await api("policies", { id: policy.id, name: admin ? name.value : policy.name, own, people: admin ? lines(who.value) : policy.people });
+    say("Saved. Laptops that are online have it now.");
+    open("policies", { id: saved.id });
+  };
+  return [
+    title(policy.base ? "Base policy" : policy.name || "New policy", h("a", { href: "#policies" }, "All policies"),
+      !policy.base && policy.id && admin && button("Delete", ask("Delete the policy " + policy.name + "? Its people go back to the base policy.", async () => { await api("policies/" + policy.id, undefined, "DELETE"); open("policies"); })),
+      can("analyst") && button("Save", store, { className: "main" })),
+    !policy.base && h("div", { className: "card" }, field("Name", name), field("People and groups", who, "One per line: an email address, a Windows user name or a group. A person's own name beats a group.")),
+    ...parts.map((p) => p.el),
+  ].filter(Boolean);
+}
+
+/* ---- Tester ---- */
+
+function tester() {
+  const user = input("", { placeholder: "asha@company.in, or empty for the base policy", size: 44 }), url = input("", { placeholder: "https://example.com/path", size: 44 }), text = h("textarea"), result = h("div");
+  const run = async () => {
+    const answer = await api("test", { user: user.value, url: url.value, text: text.value });
+    const site = answer.site, verdict = (mode) => ({ block: "Blocked", warn: "The person is warned first", monitor: "Allowed and recorded", off: "Allowed" })[mode];
+    result.replaceChildren(h("div", { className: "card" }, h("p", null, "Policy used: ", h("b", null, answer.policy)),
+      site && h("p", null, (site.app ? "This is " + site.app + ". " : "") + (site.result ? verdict(site.result) + " by the site rule " + site.rule + "." : "No site rule matches, so the site opens.") + (site.trusted ? " Private data may go there." : "") + (site.accountLimit ? " Company accounts only." : "")),
+      answer.findings && table(answer.findings, [["Found", (f) => f.label], ["Text", (f) => f.sample], ["What happens", (f) => site?.trusted ? "Sent, the site is trusted" : { block: "Blocked", warn: "Held for a decision", monitor: "Sent and recorded" }[f.mode]]], "Nothing private was found by the rules. The local model is not used here.")));
+  };
+  return [title("Policy tester", "See what a policy would do. Nothing is sent or recorded."), h("div", { className: "card" }, field("Person", user), field("Web address", url), field("Text", text, undefined, true), button("Test", run, { className: "main" })), result];
+}
+
+/* ---- People, laptops ---- */
+
+async function people() {
+  const rows = await api("people");
+  const file = h("input", { type: "file", accept: ".csv,text/csv", hidden: true, onchange: async () => {
+    const chosen = file.files[0];
+    if (chosen) try { imported(await api("people/csv", { text: await chosen.text() })); } catch (error) { say(error.message, true); }
+    file.value = "";
+  } });
+  const imported = (r) => { say("Imported " + r.now + " people."); go(); };
+  const from = (source) => button("Import from " + (source === "microsoft" ? "Microsoft 365" : "Google"), async () => imported(await api("people/" + source, {})));
+  return [
+    title("People", "Used to match policies to people and groups.", can("admin") && [file, button("Import CSV", () => file.click()), from("microsoft"), from("google")]),
+    can("admin") && h("p", { className: "soft" }, "CSV columns: email, login, name, groups. Separate groups with semicolons. An import replaces everyone from the same source. Set up Microsoft and Google in Settings."),
+    h("div", { className: "card" }, table(rows, [["Email", (p) => p.email], ["Name", (p) => p.name], ["Windows user", (p) => p.login], ["Groups", (p) => (p.groups ?? []).join(", ")], ["From", (p) => p.source]], "Nobody imported yet. Policies can still name Windows users directly.")),
+  ].filter(Boolean);
+}
+
+async function devices() {
+  const rows = await api("devices");
+  const state = (d) => d.disabled ? "Turned off" : Date.now() - d.lastSeen < 5 * 60000 ? "Online" : "Offline";
+  return [
+    title("Laptops", "To add one, make an enrollment code in Settings."),
+    h("div", { className: "card" }, table(rows, [
+      ["Laptop", (d) => d.name], ["People", (d) => (d.users ?? []).join(", ")], ["Version", (d) => [d.about?.version, d.about?.system].filter(Boolean).join(", ")], ["State", state], ["Last seen", (d) => when(d.lastSeen)],
+      ["", (d) => h("div", { className: "row" },
+        can("analyst") && button(d.disabled ? "Turn checking on" : "Turn checking off", d.disabled ? async () => { await api("devices/" + d.id, { disabled: false }); go(); } : ask("Turn off checking on " + d.name + "? Private data can leave it until you turn it on again.", async () => { await api("devices/" + d.id, { disabled: true }); go(); })),
+        can("admin") && button("Remove", ask("Remove " + d.name + "? It keeps its last rules but no longer reports. It must be enrolled again to return.", async () => { await api("devices/" + d.id, undefined, "DELETE"); go(); })))],
+    ], "No laptops yet.")),
+  ];
+}
+
+/* ---- Cloud drives ---- */
+
+const SHARING = { public: "Anyone with the link", external: "People outside", company: "The company", private: "Only the owner" };
+const STATUS = { open: "To review", accepted: "Accepted", fixed: "Made private" };
+
+async function files(query) {
+  const data = await api("files?" + new URLSearchParams(query)), on = data.drives?.microsoft || data.drives?.google;
+  const pick = (key, options, any) => select({ "": any, ...options }, query[key] ?? "", { ariaLabel: any, onchange: (e) => open("files", { ...query, [key]: e.target.value }) });
+  const text = input(query.text, { type: "search", placeholder: "File, owner or kind of data", ariaLabel: "Search" });
+  const act = (f, path, extra) => api("files/" + path, { provider: f.provider, drive: f.drive, item: f.item, name: f.name, ...extra });
+  const actions = (f) => h("div", { className: "row" },
+    can("admin") && f.sharing !== "private" && button("Make private", ask("Take away everyone's access to " + f.name + " except the owner's?", async () => { await act(f, "private", {}); go(); })),
+    can("analyst") && f.status !== "fixed" && button(f.status === "open" ? "Accept" : "Review again", async () => { await act(f, "review", { status: f.status === "open" ? "accepted" : "open" }); go(); }),
+    can("analyst") && button("Comment", async () => { const comment = prompt("Comment on " + f.name); if (comment) { await act(f, "review", { comment }); go(); } }));
+  const link = (f) => f.url.startsWith("https://") ? h("a", { href: f.url, target: "_blank", rel: "noreferrer" }, f.name) : f.name;
+  return [
+    title("Cloud drives", "Files with private data, or open to people outside the company.",
+      can("analyst") && on && button(data.scanning ? "Reading now" : "Scan now", async () => { await api("files/scan", {}); go(); }, { disabled: data.scanning }),
+      can("analyst") && on && button("Read every file again", ask("Read every file again? Do this after you change rules. It can take hours.", async () => { await api("files/scan", { everything: true }); go(); }), { disabled: data.scanning })),
+    !on && h("p", null, "Turn on OneDrive or Google Drive in Settings first."),
+    data.scan && h("p", { className: data.scan.error ? "bad" : "soft" }, data.scan.error ? "The last scan stopped: " + data.scan.error : "Last scan: " + when(data.scan.at) + ". New scans run every six hours."),
+    h("form", { className: "card row", onsubmit: (e) => { e.preventDefault(); open("files", { ...query, text: text.value }); } }, text, pick("sharing", SHARING, "Any sharing"), pick("status", STATUS, "Any status"), h("button", null, "Search")),
+    h("div", { className: "card" }, table(data.files, [
+      ["File", (f) => h("div", null, link(f), h("br"), h("small", { className: "soft" }, f.owner))],
+      ["Who can open it", (f) => h("div", null, SHARING[f.sharing], h("br"), h("small", { className: "soft" }, (f.people ?? []).join(", ")))],
+      ["Found", (f) => h("div", null, (f.findings ?? []).slice(0, 5).map((x) => h("div", null, h("small", null, x.label + ": " + x.sample))), f.findings?.length > 5 && h("small", { className: "soft" }, "and " + (f.findings.length - 5) + " more"), f.problem && h("small", { className: "soft" }, f.problem))],
+      ["Status", (f) => h("div", null, STATUS[f.status], (f.comments ?? []).map((c) => h("div", null, h("small", { className: "soft" }, c.who + ": " + c.text))))], ["", actions],
+    ], "Nothing to review.")),
+  ].filter(Boolean);
+}
+
+async function apps() {
+  const rows = (await api("apps")).sort((a, b) => b.risky - a.risky);
+  return [title("Connected apps", "Other companies' apps that people let into Microsoft 365 or Google."),
+    h("div", { className: "card" }, table(rows, [["App", (a) => h("div", null, a.name || a.id, h("br"), h("small", { className: "soft" }, a.publisher || "Publisher not verified"))], ["Person", (a) => a.user], ["Risk", (a) => a.risky ? "Reads mail, files or the directory" : "Low"],
+      ["May", (a) => h("small", null, (a.scopes ?? []).map((s) => s.replace("https://www.googleapis.com/auth/", "")).join(", "))],
+      ["", (a) => can("admin") && button("Take access away", ask("Take away the access of " + (a.name || a.id) + " for " + a.user + "?", async () => { await api("apps/remove", { provider: a.provider, id: a.id, user: a.user, name: a.name }); go(); }))]], "None, or cloud drives are off in Settings."))];
+}
+
+/* ---- Assistant ---- */
+
+function assistant() {
+  const question = input("", { placeholder: "Who sent the most private data this week?", size: 60, ariaLabel: "Question" }), answers = h("div");
+  const send = h("button", { className: "main" }, "Ask");
+  return [title("Assistant", "Answers from your findings with the local model in the base policy. Nothing leaves your network. Check its answers against Findings."),
+    h("form", { className: "card row", onsubmit: async (e) => {
+      e.preventDefault();
+      send.disabled = true;
+      send.textContent = "Thinking";
+      try { const asked = question.value; const { answer } = await api("ask", { question: asked }); answers.prepend(h("div", { className: "card" }, h("b", null, asked), h("p", { style: "white-space:pre-wrap;margin-top:6px" }, answer))); question.value = ""; } catch (error) { say(error.message, true); }
+      send.disabled = false;
+      send.textContent = "Ask";
+    } }, question, send), answers];
+}
+
+/* ---- Administrators, keys, log ---- */
+
+const ROLES = { viewer: "Viewer: reads everything", analyst: "Analyst: also exceptions, trusted sites, laptops", admin: "Admin: everything" };
+
+async function admins() {
+  const rows = await api("admins"), email = h("input", { type: "email", size: 32, placeholder: "name@company.in", ariaLabel: "Email" }), role = select(ROLES, "viewer", { ariaLabel: "Role" }), made = h("div");
+  return [title("Administrators", "People who can open this console."),
+    can("admin") && h("div", { className: "card row" }, email, role, button("Invite or change role", async () => {
+      const { code } = await api("admins", { email: email.value, role: role.value });
+      if (!code) return go();
+      made.replaceChildren(secret("Send this link to " + email.value + ". It is shown once.", location.origin + "/#invite=" + code));
+    }, { className: "main" })), made,
+    h("div", { className: "card" }, table(rows, [["Email", (a) => a.email], ["Role", (a) => a.role], ["Last sign-in", (a) => a.invited ? "Invited" : when(a.lastSeen)],
+      ["", (a) => can("admin") && a.id !== me.admin && button("Remove", ask("Remove " + a.email + " from this company?", async () => { await api("admins/" + a.id, undefined, "DELETE"); go(); }))]], ""))].filter(Boolean);
+}
+
+async function keys() {
+  const rows = await api("keys"), name = input("", { placeholder: "What it is for", size: 32, ariaLabel: "Name" }), role = select(ROLES, "viewer", { ariaLabel: "Role" }), made = h("div");
+  return [title("API keys", "For scripts and AI tools. Send the key as a Bearer token to " + location.origin + "/api, or connect an MCP client to " + location.origin + "/mcp."),
+    can("admin") && h("div", { className: "card row" }, name, role, button("Make a key", async () => { const { key } = await api("keys", { name: name.value, role: role.value }); made.replaceChildren(secret("Copy this key now. It is shown once.", key)); }, { className: "main" })), made,
+    h("div", { className: "card" }, table(rows, [["Name", (k) => k.name], ["Role", (k) => k.role], ["Last used", (k) => when(k.lastUsed)], ["", (k) => can("admin") && button("Remove", ask("Remove the key " + k.name + "? Whatever uses it stops working.", async () => { await api("keys/" + k.id, undefined, "DELETE"); go(); }))]], "No keys yet."))].filter(Boolean);
+}
+
+async function log({ text = "" }) {
+  const rows = await api("log?" + new URLSearchParams({ text })), box = input(text, { type: "search", ariaLabel: "Search", placeholder: "Search" }), holder = h("div");
+  const show = () => holder.replaceChildren(table(rows, [["Time", (r) => when(r.at)], ["Who", (r) => r.actor], ["Area", (r) => r.area], ["What", (r) => r.action]], "Nothing matches."),
+    rows.length && rows.length % 200 === 0 ? button("Show older", async () => { rows.push(...await api("log?" + new URLSearchParams({ text, before: rows.at(-1).id }))); show(); }) : "");
+  show();
+  return [title("Audit log", "What administrators did in this console."), h("form", { className: "card row", onsubmit: (e) => { e.preventDefault(); open("log", { text: box.value }); } }, box, h("button", null, "Search")), h("div", { className: "card" }, holder)];
+}
+
+/* ---- Settings ---- */
+
+const LOGS = {
+  "": ["Off", []], splunk: ["Splunk", ["url", "secret"]], crowdstrike: ["CrowdStrike", ["url", "secret"]], datadog: ["Datadog", ["url", "secret"]], qradar: ["IBM QRadar", ["url", "secret"]], taegis: ["Secureworks Taegis", ["url", "secret"]],
+  sentinel: ["Microsoft Sentinel", ["url", "tenantId", "clientId", "secret", "ruleId", "stream"]], s3: ["Amazon S3", ["bucket", "region", "accessKey", "secret"]], webhook: ["Any HTTPS address", ["url", "secret"]],
+};
+const WORDS = { url: "Address", secret: "Key or token", tenantId: "Tenant ID", clientId: "Client ID", ruleId: "Rule ID", stream: "Stream name", bucket: "Bucket", region: "Region", accessKey: "Access key ID", admin: "Administrator's email" };
+
+/* Fields for a group of settings. A secret that is already stored is kept unless a new one is typed. */
+function group(keysOf, old, words) {
+  const made = keysOf.map((key) => {
+    const isSecret = key === "secret" || key === "accessKey", stored = isSecret && old?.[key]?.set;
+    const el = key === "secret" && words?.secret ? h("textarea", { placeholder: stored ? "Stored" : "" }) : input(isSecret ? "" : old?.[key], { type: key === "secret" ? "password" : "text", size: 44, placeholder: stored ? "Stored" : "", autocomplete: "off" });
+    return [key, el, stored];
+  });
+  return [made.map(([key, el]) => field(words?.[key] ?? WORDS[key], el)), () => Object.fromEntries(made.map(([key, el, stored]) => [key, el.value.trim() || (stored ? { set: true } : "")]))];
+}
+
+async function settings() {
+  const now = await api("settings"), made = h("div"), siem = now.siem ?? {}, holder = h("div");
+  const keep = async (change) => { await api("settings", change); say("Saved."); };
+  let read;
+  const kind = select(Object.fromEntries(Object.entries(LOGS).map(([id, [name]]) => [id, name])), siem.kind ?? "", { onchange: () => fill() });
+  const fill = () => { const [el, r] = group(LOGS[kind.value][1], kind.value === siem.kind ? siem : {}); read = r; holder.replaceChildren(...el); };
+  fill();
+  const once = (path, text, field) => async () => { const answer = await api(path, {}); made.replaceChildren(secret(text, answer[field])); made.scrollIntoView(); };
+  const [ms, readMs] = group(["tenantId", "clientId", "secret"], now.microsoft, { clientId: "Application (client) ID" });
+  const [google, readGoogle] = group(["admin", "secret"], now.google, { secret: "Service account file (JSON)" });
+  const oneDrive = h("input", { type: "checkbox", checked: now.drives?.microsoft ?? false }), googleDrive = h("input", { type: "checkbox", checked: now.drives?.google ?? false });
+  const days = input(now.retentionDays ?? 90, { type: "number", min: 1, max: 3650 }), closed = h("input", { type: "checkbox", checked: now.failClosed ?? true });
+  return [title("Settings"), made,
+    h("div", { className: "card" }, h("h2", null, "Add laptops"), h("p", null, "Install Cordon with this code. A new code ends the old one; laptops that already joined stay."),
+      button("Make an enrollment code", once("settings/enroll", "Enrollment code. It is shown once.", "token"))),
+    h("div", { className: "card" }, h("h2", null, "Anti-tamper password"), h("p", null, now.tamperPassword ? "Set. People need it to turn Cordon off or uninstall it." : "Not set. Anyone with administrator rights on a laptop can turn Cordon off."),
+      button(now.tamperPassword ? "Make a new password" : "Make a password", once("settings/tamper", "Anti-tamper password. It is shown once, so store it safely.", "password"))),
+    h("div", { className: "card" }, h("h2", null, "Laptops and records"), h("label", { className: "row", style: "margin-bottom:12px" }, closed, "Stop web traffic when Cordon is not running, instead of letting it through unchecked"),
+      field("Keep findings for this many days", days), button("Save", () => keep({ failClosed: closed.checked, retentionDays: Math.min(3650, Math.max(1, Number(days.value) || 90)) }), { className: "main" })),
+    h("div", { className: "card" }, h("h2", null, "Send findings to a security tool"),
+      siem.kind && h("p", { className: now.siemError ? "bad" : "soft" }, now.siemError ? "Not working: " + now.siemError : "Last sent: " + when(now.siemAt)), field("Tool", kind), holder,
+      h("div", { className: "row" }, button("Save", () => keep({ siem: kind.value ? { kind: kind.value, ...read() } : {} }), { className: "main" }), button("Send a test event", async () => { await api("settings/siem-test", {}); say("The tool accepted the test event."); }))),
+    h("div", { className: "card" }, h("h2", null, "Cloud drives"), h("p", { className: "soft" }, "Uses the Microsoft 365 and Google sign-ins below. Files are read on this server and are not stored."),
+      h("label", { className: "row" }, oneDrive, "Scan OneDrive and SharePoint"), h("label", { className: "row", style: "margin-bottom:12px" }, googleDrive, "Scan Google Drive"), button("Save", () => keep({ drives: { microsoft: oneDrive.checked, google: googleDrive.checked } }), { className: "main" })),
+    h("div", { className: "card" }, h("h2", null, "Microsoft 365"), h("p", { className: "soft" }, "Needs an app registration with application permissions. For people: User.Read.All and GroupMember.Read.All. For drives: Files.ReadWrite.All and Sites.Read.All. For connected apps: Application.Read.All and DelegatedPermissionGrant.ReadWrite.All."), ms, button("Save", () => keep({ microsoft: readMs() }), { className: "main" })),
+    h("div", { className: "card" }, h("h2", null, "Google Workspace"), h("p", { className: "soft" }, "Needs a service account with domain-wide delegation. For people: admin.directory.user.readonly and admin.directory.group.readonly. For drives: drive.readonly and drive. For connected apps: admin.directory.user.security."), google, button("Save", () => keep({ google: readGoogle() }), { className: "main" }))];
+}
+
+start();
+</script>
+</body>
+</html>

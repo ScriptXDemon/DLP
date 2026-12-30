@@ -1,8 +1,18 @@
+mod agent;
 mod ai;
+mod categories;
+mod company;
+mod console;
 mod detect;
 mod engine;
 mod extract;
+mod install;
+mod malware;
 mod policy;
+mod service;
+mod sites;
+mod web;
+mod who;
 mod wire;
 
 use axum::{
@@ -13,7 +23,9 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use engine::{Checked, Engine};
+use engine::{Checked, Engine, Source};
+use policy::Mode;
+use wire::audit_sent;
 use hudsucker::{
     Proxy,
     certificate_authority::RcgenAuthority,
@@ -56,23 +68,39 @@ struct ScanInput {
     /// Off while the person is only previewing, so the log holds one entry per attempt.
     #[serde(default)]
     record: bool,
+    /// The person accepted the warning, so remember what it was about.
+    #[serde(default)]
+    approve: bool,
 }
 
 async fn scan(State(engine): State<App>, Json(input): Json<ScanInput>) -> Json<Value> {
-    let message = engine.check_text(&input.text).await;
-    let mut allowed = message.error.is_none() && message.findings.is_empty();
+    let mut message = engine.check_text(&input.text).await;
+    if input.approve {
+        engine.approve(&input.text, &message.findings);
+        message = engine.check_text(&input.text).await;
+    }
     let note = |place: &str, checked: &Checked| {
-        let clean = checked.error.is_none() && checked.findings.is_empty();
-        if input.record && !clean {
-            engine.audit(place, "blocked", &checked.findings, checked.error.as_deref(), false);
+        let place = &Source::from(place);
+        let held: Vec<_> = checked.findings.iter().filter(|f| f.mode >= Mode::Warn).cloned().collect();
+        let clean = checked.error.is_none() && held.is_empty();
+        if input.record && clean {
+            audit_sent(&engine, place, &checked.findings, false);
+        } else if input.record {
+            let blocked = checked.error.is_some() || held.iter().any(|f| f.mode == Mode::Block);
+            engine.audit(place, if blocked { "blocked" } else { "warned" }, &held, checked.error.as_deref(), false);
         }
         clean
     };
-    note("message", &message);
+    let mut allowed = note("message", &message);
     let mut files = Vec::new();
     for file in &input.files {
         let checked = match tokio::fs::read(&file.path).await {
-            Ok(bytes) => engine.check_file(&file.name, bytes).await,
+            Ok(bytes) => {
+                if input.approve {
+                    engine.approve_file(&file.name, bytes.clone()).await;
+                }
+                engine.check_file(&file.name, bytes).await
+            }
             Err(_) => Checked {
                 findings: Vec::new(),
                 error: Some(format!("{} cannot be checked: it could not be opened.", file.name)),
@@ -87,7 +115,7 @@ async fn scan(State(engine): State<App>, Json(input): Json<ScanInput>) -> Json<V
 
 fn policy_view(engine: &Engine) -> Value {
     json!({
-        "policy": engine.detector().policy(),
+        "policy": engine.policy(),
         "managed": engine.file.managed,
         "path": engine.file.path,
         "categories": policy::CATEGORIES.iter().map(|(id, label)| json!({ "id": id, "label": label })).collect::<Vec<_>>(),
@@ -143,49 +171,94 @@ fn write_ca_bundle(path: &PathBuf, own: &str) -> std::io::Result<()> {
     std::fs::write(path, bundle)
 }
 
-async fn run() -> Result<(), String> {
-    let mut args = std::env::args_os().skip(1);
-    let data_dir = match (args.next(), args.next()) {
-        (Some(flag), Some(dir)) if flag == "--data-dir" => PathBuf::from(dir),
-        _ => return Err("usage: cordon-gate --data-dir <folder>".into()),
-    };
-    let text = |e: &dyn std::fmt::Display| e.to_string();
-    let engine = Arc::new(Engine::new(&data_dir)?);
-    let token = random_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>();
-
-    // The key lives only in this process, and nothing but the CLIs Cordon starts trusts it.
-    let key = KeyPair::generate().map_err(|e| text(&e))?;
+/// The certificate authority that opens AI traffic, and its own certificate for the CLIs to trust.
+fn new_ca(key: KeyPair) -> Result<(RcgenAuthority, String), String> {
     let mut params = CertificateParams::default();
     params.distinguished_name.push(DnType::CommonName, "Cordon privacy gate");
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-    let certificate = params.self_signed(&key).map_err(|e| text(&e))?;
-    let ca_path = data_dir.join("ca-bundle.pem");
-    write_ca_bundle(&ca_path, &certificate.pem()).map_err(|e| text(&e))?;
-    let provider = aws_lc_rs::default_provider();
-    let ca = RcgenAuthority::new(Issuer::new(params, key), 1_000, provider.clone());
+    let certificate = params.self_signed(&key).map_err(|e| e.to_string())?.pem();
+    Ok((RcgenAuthority::new(Issuer::new(params, key), 1_000, aws_lc_rs::default_provider()), certificate))
+}
 
-    let tls = ClientConfig::builder_with_provider(Arc::new(provider))
+/// Says why a site did not answer, in place of an empty page.
+fn unreachable(error: &dyn std::error::Error) -> hudsucker::hyper::Response<hudsucker::Body> {
+    let mut why = error.to_string();
+    let mut source = error.source();
+    while let Some(inner) = source {
+        why += &format!(": {inner}");
+        source = inner.source();
+    }
+    eprintln!("a site did not answer: {why}");
+    let body = hudsucker::Body::from(format!("Cordon could not reach this site. {why}"));
+    hudsucker::hyper::Response::builder().status(502).header("content-type", "text/plain; charset=utf-8").body(body).expect("static response")
+}
+
+async fn proxy<H, W>(listener: TcpListener, ca: RcgenAuthority, http: H, socket: W) -> Result<(), String>
+where
+    H: hudsucker::HttpHandler,
+    W: hudsucker::WebSocketHandler,
+{
+    let tls = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
-        .map_err(|e| text(&e))?
+        .map_err(|e| e.to_string())?
         .with_platform_verifier()
-        .map_err(|e| text(&e))?
+        .map_err(|e| e.to_string())?
         .with_no_client_auth();
     let connector = hyper_rustls::HttpsConnectorBuilder::new()
-        .with_tls_config(tls)
+        .with_tls_config(tls.clone())
         .https_or_http()
         .enable_http1()
         .enable_http2()
         .build();
-    let proxy_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(|e| text(&e))?;
-    let proxy_port = proxy_listener.local_addr().map_err(|e| text(&e))?.port();
-    let proxy = Proxy::builder()
-        .with_listener(proxy_listener)
+    let mut client = hudsucker::hyper_util::client::legacy::Client::builder(hudsucker::hyper_util::rt::TokioExecutor::new());
+    client.http1_title_case_headers(true).http1_preserve_header_case(true).http2_max_header_list_size(1024 * 1024);
+    Proxy::builder()
+        .with_listener(listener)
         .with_ca(ca)
         .with_http_connector(connector)
-        .with_http_handler(wire::Gate(engine.clone()))
+        // Google's pages answer with more headers than the usual 16 KB.
+        .with_client(client)
+        .with_http_handler(http)
+        .with_websocket_handler(socket)
+        .with_websocket_connector(hudsucker::tokio_tungstenite::Connector::Rustls(Arc::new(tls)))
         .build()
-        .map_err(|e| text(&e))?;
+        .map_err(|e| e.to_string())?
+        .start()
+        .await
+        .map_err(|e| format!("The proxy stopped: {e}"))
+}
+
+async fn run() -> Result<(), String> {
+    let mut args = std::env::args_os().skip(1);
+    let data_dir = match (args.next(), args.next()) {
+        (Some(flag), Some(dir)) if flag == "--data-dir" => PathBuf::from(dir),
+        (Some(role), Some(command)) if role == "agent" => {
+            let rest: Vec<String> = args.map(|arg| arg.to_string_lossy().into_owned()).collect();
+            return service::command(&command.to_string_lossy(), &rest).await;
+        }
+        (Some(role), Some(first)) if role == "console" => {
+            let rest: Vec<String> = std::iter::once(first).chain(args).map(|arg| arg.to_string_lossy().into_owned()).collect();
+            return console::command(&rest).await;
+        }
+        _ => return Err("usage: cordon-gate --data-dir <folder> | agent <command> | console --data-dir <folder>".into()),
+    };
+    let text = |e: &dyn std::fmt::Display| e.to_string();
+    // `--agent` points at an agent that is not installed, for testing.
+    let agent = args.next().filter(|flag| flag == "--agent").and_then(|_| args.next()?.to_str()?.parse().ok());
+    let engine = match company::agent_port().or(agent) {
+        Some(port) => company::engine(&data_dir, port).await?,
+        None => Arc::new(Engine::new(&data_dir)?),
+    };
+    let token = random_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>();
+
+    // The key lives only in this process, and nothing but the CLIs Cordon starts trusts it.
+    let (ca, certificate) = new_ca(KeyPair::generate().map_err(|e| text(&e))?)?;
+    let ca_path = data_dir.join("ca-bundle.pem");
+    write_ca_bundle(&ca_path, &certificate).map_err(|e| text(&e))?;
+    let proxy_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(|e| text(&e))?;
+    let proxy_port = proxy_listener.local_addr().map_err(|e| text(&e))?.port();
+    let proxy = proxy(proxy_listener, ca, wire::Gate(engine.clone()), hudsucker::NoopHandler::default());
 
     let expected = format!("Bearer {token}");
     let api = Router::new()
@@ -207,7 +280,7 @@ async fn run() -> Result<(), String> {
     println!("{}", json!({ "apiPort": api_port, "proxyPort": proxy_port, "token": token, "caPath": ca_path }));
 
     tokio::select! {
-        result = proxy.start() => Err(format!("The proxy stopped: {result:?}")),
+        result = proxy => result,
         result = axum::serve(api_listener, api) => Err(format!("The API stopped: {result:?}")),
         // The app holds the other end of stdin, so its exit or crash ends this process too.
         () = async { let _ = tokio::io::stdin().read_to_end(&mut Vec::new()).await; } => Ok(()),
@@ -215,6 +288,8 @@ async fn run() -> Result<(), String> {
 }
 
 fn main() {
+    // One crypto library for the proxy, the console and every outgoing call.
+    let _ = aws_lc_rs::default_provider().install_default();
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime");
     let result = runtime.block_on(run());
     // A pending stdin read would otherwise hold the runtime open.

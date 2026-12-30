@@ -2,7 +2,8 @@
 //! what they send is inspected here rather than only what the person typed.
 use crate::{
     detect::{Finding, Scope, merge},
-    engine::Engine,
+    engine::{Engine, Source},
+    policy::Mode,
 };
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 use futures::{StreamExt, stream};
@@ -125,8 +126,16 @@ fn walk(value: &mut Value, zone: Zone, free: bool, visit: &mut dyn FnMut(Item)) 
     }
 }
 
-/// Removes private data from a request body in place and returns what was removed.
-pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Vec<Finding>, String> {
+/// What a request body held.
+#[derive(Default)]
+pub struct Cleaned {
+    pub removed: Vec<Finding>,
+    /// Sent as it was, because the policy only records it or the person approved it.
+    pub sent: Vec<Finding>,
+}
+
+/// Removes private data from a request body in place.
+pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Cleaned, String> {
     let detector = engine.detector();
     let mut texts = Vec::new();
     let mut files: HashMap<[u8; 32], Vec<u8>> = HashMap::new();
@@ -155,25 +164,29 @@ pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Vec<Finding
     let mut quoted = HashMap::new();
     for (text, found) in judged {
         // The model is unsure about code; hosts and shares in tool output are left to the rules.
-        let found: Vec<_> = found?.into_iter().filter(|f| f.category != "internal_system").collect();
+        let found = match found {
+            Err(_) if detector.policy().mode("unreadable") < Mode::Warn => continue,
+            found => found.or_else(|error| engine.unfinished(error, text.len()))?,
+        };
+        let found: Vec<_> = found.into_iter().filter(|f| f.category != "internal_system").collect();
         if !found.is_empty() {
             quoted.insert(text, found);
         }
     }
 
-    let mut removed = Vec::new();
+    let mut cleaned = Cleaned::default();
     let mut withheld: HashMap<[u8; 32], String> = HashMap::new();
     for (key, bytes) in files {
         let checked = engine.check_file("attachment", bytes).await;
         if let Some(error) = checked.error {
             withheld.insert(key, error);
-        } else if !checked.findings.is_empty() {
-            let mut labels: Vec<_> = checked.findings.iter().map(|f| f.label.clone()).collect();
+        } else if checked.findings.iter().any(|f| f.mode >= Mode::Warn) {
+            let mut labels: Vec<_> = checked.findings.iter().filter(|f| f.mode >= Mode::Warn).map(|f| f.label.clone()).collect();
             labels.sort_unstable();
             labels.dedup();
             withheld.insert(key, format!("it contains private data ({})", labels.join(", ")));
         }
-        removed.extend(checked.findings);
+        cleaned.sort(checked.findings);
     }
 
     walk(body, Zone::Data, false, &mut |item| match item {
@@ -184,6 +197,8 @@ pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Vec<Finding
                 found.extend(more.iter().cloned());
                 found = merge(found);
             }
+            engine.settle(text, &mut found);
+            let found = cleaned.sort(found);
             if found.is_empty() {
                 return;
             }
@@ -192,7 +207,6 @@ pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Vec<Finding
             } else {
                 "[Withheld by Cordon: this content is marked confidential and was not sent.]".into()
             };
-            removed.append(&mut found);
         }
         Item::Media { block, bytes, text_type } => {
             let key: [u8; 32] = Sha256::digest(&bytes).into();
@@ -205,11 +219,65 @@ pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Vec<Finding
             }
         }
     });
-    Ok(removed)
+    Ok(cleaned)
+}
+
+impl Cleaned {
+    /// Files the findings and returns those that must be cut out.
+    fn sort(&mut self, findings: Vec<Finding>) -> Vec<Finding> {
+        let (held, sent): (Vec<_>, Vec<_>) = findings.into_iter().partition(|f| f.mode >= Mode::Warn);
+        self.sent.extend(sent);
+        self.removed.extend(held.iter().cloned());
+        held
+    }
+}
+
+/// Records findings that were let through, under the milder or stricter of the two reasons.
+pub fn audit_sent(engine: &Engine, place: &Source, sent: &[Finding], once: bool) {
+    for (mode, action) in [(Mode::Approved, "approved"), (Mode::Monitor, "monitored")] {
+        let found: Vec<_> = sent.iter().filter(|f| f.mode == mode).cloned().collect();
+        if !found.is_empty() {
+            engine.audit(place, action, &found, None, once);
+        }
+    }
 }
 
 #[derive(Clone)]
 pub struct Gate(pub Arc<Engine>);
+
+/// The MCP servers whose answers the newest turn carries, with the size of each answer.
+pub fn mcp_calls(body: &Value) -> Vec<(String, u64)> {
+    let turns = [&body["messages"], &body["input"]].into_iter().find_map(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let blocks = |turn: &Value| match turn["content"].as_array() {
+        Some(blocks) => blocks.clone(),
+        None => vec![turn.clone()],
+    };
+    let mut answers = HashMap::new();
+    let mut calls = Vec::new();
+    // Earlier turns repeat in every request, so only what follows the last question is new.
+    for turn in turns.iter().rev() {
+        let mut asked = false;
+        for block in blocks(turn) {
+            match block["type"].as_str() {
+                Some("tool_result") => drop(answers.insert(block["tool_use_id"].to_string(), block["content"].to_string().len())),
+                Some("function_call_output") => drop(answers.insert(block["call_id"].to_string(), block["output"].to_string().len())),
+                Some("tool_use" | "function_call") => {
+                    asked = true;
+                    let id = if block["type"] == "tool_use" { &block["id"] } else { &block["call_id"] };
+                    let server = block["name"].as_str().and_then(|name| name.strip_prefix("mcp__")?.split("__").next());
+                    if let (Some(server), Some(size)) = (server, answers.get(&id.to_string())) {
+                        calls.push((server.to_owned(), *size as u64));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if asked && turn["content"].is_array() || (!asked && !calls.is_empty()) || answers.is_empty() {
+            break;
+        }
+    }
+    calls
+}
 
 pub fn is_ai_host(host: &str, extra: &[String]) -> bool {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
@@ -220,14 +288,14 @@ pub fn is_ai_host(host: &str, extra: &[String]) -> bool {
 }
 
 /// A CLI pointed at a local router or a company gateway still sends one of these requests.
-fn is_ai_path(path: &str) -> bool {
+pub fn is_ai_path(path: &str) -> bool {
     let path = path.trim_end_matches('/');
     path.contains("/v1/messages")
         || ["/chat/completions", "/completions", "/responses", "/responses/compact", "/embeddings", "/api/chat", "/api/generate"].iter().any(|end| path.ends_with(end))
         || [":generateContent", ":streamGenerateContent", ":countTokens", ":rawPredict", ":streamRawPredict"].iter().any(|verb| path.ends_with(verb))
 }
 
-fn host_of(req: &Request<Body>) -> String {
+pub fn host_of(req: &Request<Body>) -> String {
     req.uri()
         .host()
         .map(str::to_owned)
@@ -252,7 +320,7 @@ fn refuse(status: StatusCode, message: &str) -> RequestOrResponse {
 }
 
 impl Gate {
-    async fn inspect(&self, req: Request<Body>, host: &str) -> RequestOrResponse {
+    pub async fn inspect(&self, req: Request<Body>, host: &Source, seen: impl FnOnce(&Value)) -> RequestOrResponse {
         let engine = &self.0;
         let Ok(req) = decode_request(req) else {
             return refuse(StatusCode::BAD_REQUEST, "the request is compressed in a way that cannot be checked, so it was not sent.");
@@ -264,11 +332,14 @@ impl Gate {
         };
         let mut outgoing = Body::from(http_body_util::Full::new(bytes.clone()));
         if let Ok(mut json) = serde_json::from_slice::<Value>(&bytes) {
+            seen(&json);
             match clean(engine, &mut json).await {
-                Ok(removed) if removed.is_empty() => {}
-                Ok(removed) => {
-                    engine.audit(host, "redacted", &removed, None, true);
-                    outgoing = Body::from(json.to_string());
+                Ok(cleaned) => {
+                    audit_sent(engine, host, &cleaned.sent, true);
+                    if !cleaned.removed.is_empty() {
+                        engine.audit(host, "redacted", &cleaned.removed, None, true);
+                        outgoing = Body::from(json.to_string());
+                    }
                 }
                 Err(error) => {
                     engine.audit(host, "blocked", &[], Some(&error), false);
@@ -281,9 +352,14 @@ impl Gate {
                 engine.audit(host, "blocked", &[], Some("File upload that cannot be checked"), false);
                 return refuse(StatusCode::FORBIDDEN, "file uploads outside the chat cannot be checked, so this one was not sent.");
             }
-            let found = engine.detector().scan(&String::from_utf8_lossy(&bytes), Scope::Full);
-            if !found.is_empty() {
-                engine.audit(host, "blocked", &found, None, false);
+            let text = String::from_utf8_lossy(&bytes);
+            let mut found = engine.detector().scan(&text, Scope::Full);
+            engine.settle(&text, &mut found);
+            let mut cleaned = Cleaned::default();
+            let held = cleaned.sort(found);
+            audit_sent(engine, host, &cleaned.sent, true);
+            if !held.is_empty() {
+                engine.audit(host, "blocked", &held, None, false);
                 return refuse(StatusCode::FORBIDDEN, "the request contains private data, so it was not sent.");
             }
         }
@@ -308,10 +384,11 @@ impl HttpHandler for Gate {
         }
         // Sign-in and token refresh carry credentials by design, to the service that issued them.
         let sign_in = req.uri().path().split('/').any(|part| part == "oauth" || part == "oauth2");
-        if sign_in || matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
+        let trusted = self.0.detector().policy().trusts(&host, req.uri().path());
+        if sign_in || trusted || matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS) {
             return req.into();
         }
-        self.inspect(req, &host).await
+        self.inspect(req, &host.as_str().into(), |_| {}).await
     }
 
     async fn should_intercept_connect(&mut self, _: &HttpContext, req: &Request<Body>) -> bool {
@@ -362,15 +439,27 @@ mod tests {
                 { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "toolu_2", "content": "STRICTLY CONFIDENTIAL\nplan" }] },
             ],
         });
-        let removed = clean(&engine, &mut body).await.unwrap();
-        assert_eq!(removed.len(), 4);
+        let cleaned = clean(&engine, &mut body).await.unwrap();
+        assert_eq!(cleaned.removed.len(), 4);
         let sent = body.to_string();
         for leaked in ["4111", "x@acme.in", "98765 43210", "plan"] {
             assert!(!sent.contains(leaked), "{leaked} in {sent}");
         }
         assert_eq!(body["messages"][1]["content"][0]["thinking"], "call 9876543210");
         assert_eq!(body["system"][0]["text"], "Never spend above the $5 budget. INTERNAL USE ONLY");
-        assert!(clean(&engine, &mut body).await.unwrap().is_empty(), "a cleaned body is stable");
+        assert!(clean(&engine, &mut body).await.unwrap().removed.is_empty(), "a cleaned body is stable");
+    }
+
+    #[test]
+    fn counts_only_the_newest_mcp_answers() {
+        let call = |id: &str, name: &str| json!({ "role": "assistant", "content": [{ "type": "tool_use", "id": id, "name": name }] });
+        let answer = |id: &str| json!({ "role": "user", "content": [{ "type": "tool_result", "tool_use_id": id, "content": "abcd" }] });
+        let body = json!({ "messages": [call("1", "mcp__jira__get"), answer("1"), call("2", "mcp__github__list"), answer("2")] });
+        assert_eq!(mcp_calls(&body), [("github".to_owned(), 6)]);
+        let codex = json!({ "input": [
+            { "type": "function_call", "call_id": "a", "name": "mcp__jira__get" }, { "type": "function_call_output", "call_id": "a", "output": "xy" } ] });
+        assert_eq!(mcp_calls(&codex), [("jira".to_owned(), 4)]);
+        assert!(mcp_calls(&json!({ "messages": [{ "role": "user", "content": "hi" }] })).is_empty());
     }
 
     #[tokio::test]
