@@ -18,7 +18,7 @@ use std::{
 const AUDIT_LIMIT: u64 = 10 * 1024 * 1024;
 const EXTRACT_CACHE: usize = 64;
 
-type Extracted = Arc<Result<String, String>>;
+type Extracted = Arc<Result<extract::Content, String>>;
 
 /// What people chose to send after a warning. Kept in memory, so a restart asks again.
 #[derive(Default)]
@@ -208,15 +208,36 @@ impl Engine {
             && !held.is_empty()
             && held.iter().all(|f| f.redactable)
             && unfinished.iter().all(|f| f.mode < Mode::Warn);
-        let redacted_text = redactable.then(|| {
+        let redacted_text = if !redactable {
+            None
+        } else if held.iter().any(|f| f.source == "ai") {
+            self.redact_fully(&detector, detector.redact(text, &held)).await
+        } else {
             let redacted = detector.redact(text, &held);
             if held.len() == findings.len() {
                 self.classifier.mark_clean(detector.policy(), &redacted);
             }
-            redacted
-        });
+            Some(redacted)
+        };
         findings.append(&mut unfinished);
         Checked { findings, error, redacted_text }
+    }
+
+    /// The model quotes the first rows of a long table and stops, so what is left is judged again.
+    async fn redact_fully(&self, detector: &Detector, mut text: String) -> Option<String> {
+        for _ in 0..3 {
+            let mut left = self.classifier.scan(detector, &text).await.ok()?;
+            self.settle(&text, &mut left);
+            left.retain(|f| f.mode >= Mode::Warn);
+            if left.is_empty() {
+                return Some(text);
+            }
+            if left.iter().any(|f| !f.redactable) {
+                return None;
+            }
+            text = detector.redact(&text, &merge(left));
+        }
+        None
     }
 
     /// What was found, in words: from the local model when there is one, else from the labels.
@@ -238,7 +259,7 @@ impl Engine {
 
     /// The words of a file, for `describe`.
     pub fn text_of(&self, name: &str, bytes: &[u8]) -> String {
-        self.extract(name, bytes).as_ref().as_ref().cloned().unwrap_or_default()
+        self.extract(name, bytes).as_ref().as_ref().map(|content| content.text.clone()).unwrap_or_default()
     }
 
     pub async fn check_file(self: &Arc<Self>, name: &str, bytes: Vec<u8>) -> Checked {
@@ -251,7 +272,21 @@ impl Engine {
             .await
             .unwrap_or_else(|_| Arc::new(Err("it could not be opened".into())));
         let mut checked = match extracted.as_ref() {
-            Ok(text) => self.check_text(text).await,
+            Ok(content) => {
+                let mut checked = self.check_text(&content.text).await;
+                if checked.error.is_none() && !content.pictures.is_empty() {
+                    match self.classifier.look(&self.detector(), &content.pictures).await.or_else(|error| self.unfinished(error, 0)) {
+                        Ok(seen) => {
+                            if seen.iter().any(|f| f.mode >= Mode::Warn) {
+                                checked.redacted_text = None;
+                            }
+                            checked.findings.extend(seen);
+                        }
+                        Err(error) => checked.error = Some(error),
+                    }
+                }
+                checked
+            }
             Err(reason) => match self.unfinished(format!("{name} cannot be checked: {reason}."), 0) {
                 Ok(findings) => Checked { findings, error: None, redacted_text: None },
                 Err(error) => Checked { findings: Vec::new(), error: Some(error), redacted_text: None },
@@ -281,18 +316,22 @@ impl Engine {
         let engine = self.clone();
         let owned = name.to_owned();
         let extracted = tokio::task::spawn_blocking(move || engine.extract(&owned, &bytes)).await;
-        if let Ok(Ok(text)) = extracted.as_deref() {
-            let checked = self.check_text(text).await;
-            self.approve(text, &checked.findings);
+        if let Ok(Ok(content)) = extracted.as_deref() {
+            let checked = self.check_text(&content.text).await;
+            self.approve(&content.text, &checked.findings);
         }
     }
 
     fn extract(&self, name: &str, bytes: &[u8]) -> Extracted {
-        let key: [u8; 32] = Sha256::digest(bytes).into();
+        let look = {
+            let detector = self.detector();
+            detector.policy().ai.enabled && detector.policy().ai.vision
+        };
+        let key: [u8; 32] = Sha256::new().chain_update([u8::from(look)]).chain_update(bytes).finalize().into();
         if let Some(done) = self.extracted.lock().unwrap().get(&key) {
             return done.clone();
         }
-        let done = Arc::new(extract::extract(name, bytes));
+        let done = Arc::new(extract::extract(name, bytes, look));
         let mut cache = self.extracted.lock().unwrap();
         if cache.len() >= EXTRACT_CACHE {
             cache.clear();

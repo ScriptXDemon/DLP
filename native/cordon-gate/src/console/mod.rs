@@ -8,7 +8,7 @@ pub mod store;
 use crate::{
     categories::{self, SITE_CATEGORIES},
     detect::Detector,
-    policy::{CATEGORIES, is_local_url},
+    policy::{CATEGORIES, is_company_url},
     sites::{APPS, SERVICES},
 };
 use axum::{
@@ -852,10 +852,10 @@ pub async fn command(args: &[String]) -> Result<(), String> {
 }
 
 /// The assistant sees findings, so it uses the same local model as the check and nothing else.
-fn local_model(policy: &crate::policy::Policy) -> Result<(&str, &str), String> {
+fn local_model(policy: &crate::policy::Policy) -> Result<&crate::policy::AiPolicy, String> {
     let ai = &policy.ai;
-    if !ai.enabled || !is_local_url(&ai.url) {
+    if !ai.enabled || !is_company_url(&ai.url) {
         return Err("Turn on the local model in the base policy to use the assistant.".into());
     }
-    Ok((ai.url.trim_end_matches('/'), &ai.model))
+    Ok(ai)
 }

@@ -26,7 +26,7 @@ const AI_HOSTS: &[&str] = &[
     "api.anthropic.com", "claude.ai", ".claude.ai",
     "api.openai.com", ".api.openai.com", "chatgpt.com", ".chatgpt.com", ".openai.azure.com", ".services.ai.azure.com", ".cognitiveservices.azure.com",
     ".githubcopilot.com", "models.github.ai", "copilot.microsoft.com",
-    "generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", ".cloudcode-pa.googleapis.com", "aiplatform.googleapis.com", ".aiplatform.googleapis.com", "-aiplatform.googleapis.com",
+    "generativelanguage.googleapis.com", "cloudcode-pa.googleapis.com", ".cloudcode-pa.googleapis.com", "-cloudcode-pa.googleapis.com", "aiplatform.googleapis.com", ".aiplatform.googleapis.com", "-aiplatform.googleapis.com",
     "api.x.ai", ".grok.com", "openrouter.ai", ".openrouter.ai", "opencode.ai", ".opencode.ai", "models.dev",
     ".cursor.sh", ".cursor.com", "api.mistral.ai", "api.deepseek.com", "api.groq.com", "api.together.xyz", "api.fireworks.ai",
     "api.perplexity.ai", "api.cohere.com", "api.cerebras.ai", "api.moonshot.ai", "api.z.ai", ".minimax.io", "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com",

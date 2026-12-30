@@ -9465,6 +9465,8 @@
   "200ff55eaf23c2f1": [["provider"], " ist nicht verfügbar."],
   "97c143e17621f8a1": "Standardmodell nicht gespeichert",
   "c64ab020a8d1c210": "Modell",
+  "b4879de87f54b962": "Bilder dem Modell zeigen",
+  "76148337978e666c": "Für Scans, Screenshots und Diagramme. Nur einschalten, wenn das Modell Bilder lesen kann.",
   "3ff3dc70aa94787d": "Modell für neue Threads in diesem Projekt.",
   "da6b32170d640ab8": "Standardmodell für neue Threads. Projekte können es überschreiben.",
   "7e128bf076790e29": "Die automatischen Standards unterscheiden sich. Wähle eine Umgebung oder ein gemeinsames Modell, um den Aufwand zu bearbeiten.",

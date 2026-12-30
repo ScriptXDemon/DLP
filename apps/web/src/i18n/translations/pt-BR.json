@@ -9185,6 +9185,8 @@
   "200ff55eaf23c2f1": [["provider"], " está indisponível."],
   "97c143e17621f8a1": "Modelo padrão não salvo",
   "c64ab020a8d1c210": "Modelo",
+  "b4879de87f54b962": "Mostrar imagens ao modelo",
+  "76148337978e666c": "Para digitalizações, capturas de tela e gráficos. Ative somente se o modelo conseguir ler imagens.",
   "3ff3dc70aa94787d": "Modelo para novas threads neste projeto.",
   "da6b32170d640ab8": "Modelo padrão para novas threads. Os projetos podem substituí-lo.",
   "7e128bf076790e29": "Os padrões automáticos diferem. Selecione um ambiente ou escolha um modelo compartilhado para editar o esforço.",

@@ -374,6 +374,18 @@ function LocalModelSection({
         }
       />
       <SettingsRow
+        title={gt`Show pictures to the model`}
+        description={gt`For scans, screenshots and charts. Turn it on only if the model can read pictures.`}
+        control={
+          <Switch
+            aria-label={gt`Show pictures to the model`}
+            disabled={locked || !policy.ai.enabled}
+            checked={policy.ai.vision}
+            onCheckedChange={(vision) => void saveAi({ vision })}
+          />
+        }
+      />
+      <SettingsRow
         title={gt`Instructions`}
         description={gt`Describe in plain words what else your company treats as confidential.`}
       >

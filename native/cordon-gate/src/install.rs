@@ -15,6 +15,8 @@ const INTERNET: [&str; 2] = [
     r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Internet Settings",
 ];
 const FIREFOX: &str = r"HKLM\SOFTWARE\Policies\Mozilla\Firefox";
+/// Browsers that would otherwise take another proxy from their command line.
+const BROWSERS: [&str; 3] = [r"HKLM\SOFTWARE\Policies\Google\Chrome", r"HKLM\SOFTWARE\Policies\Microsoft\Edge", r"HKLM\SOFTWARE\Policies\BraveSoftware\Brave"];
 const RUN: &str = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 const ENVIRONMENT: &str = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
 const VARIABLES: [&str; 6] = ["HTTPS_PROXY", "NO_PROXY", "NODE_USE_ENV_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"];
@@ -85,6 +87,10 @@ fn install_steps(dir: &Path, port: u16, closed: bool) -> Vec<Step> {
     steps.push(number(&format!(r"{FIREFOX}\Certificates"), "ImportEnterpriseRoots", "1"));
     steps.push(words(&format!(r"{FIREFOX}\Proxy"), "Mode", "system"));
     steps.push(number(&format!(r"{FIREFOX}\Proxy"), "Locked", "1"));
+    for browser in BROWSERS {
+        steps.push(words(browser, "ProxySettings", r#"{"ProxyMode":"system"}"#));
+        steps.push(number(browser, "QuicAllowed", "0"));
+    }
     // Command-line tools read these instead of the Windows settings.
     let proxy = format!("http://127.0.0.1:{port}");
     for (name, value) in VARIABLES.iter().zip([proxy.as_str(), LOCAL, "1", &bundle, &bundle, &bundle]) {
@@ -105,6 +111,7 @@ fn uninstall_steps() -> Vec<Step> {
     steps.extend(VARIABLES.map(|name| remove(ENVIRONMENT, name)));
     steps.push(remove(&format!(r"{FIREFOX}\Certificates"), "ImportEnterpriseRoots"));
     steps.extend(["Mode", "Locked"].map(|name| remove(&format!(r"{FIREFOX}\Proxy"), name)));
+    steps.extend(BROWSERS.iter().flat_map(|browser| ["ProxySettings", "QuicAllowed"].map(|name| remove(browser, name))));
     steps.push(remove(RUN, "CordonNotices"));
     steps.push(step(&["reg", "delete", &format!(r"HKLM\SOFTWARE\Classes\AppUserModelId\{APP_ID}"), "/f"]));
     steps.push(step(&["sc", "stop", SERVICE]));
@@ -331,7 +338,7 @@ pub mod system {
         tell(SERVICE_RUNNING);
         let dir = FOLDER.get().cloned().unwrap_or_else(crate::service::default_dir);
         let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("runtime");
-        let result = runtime.block_on(crate::service::run(dir.clone(), None));
+        let result = runtime.block_on(crate::service::run(dir.clone(), None, None));
         // A service has no screen, so the reason goes where `diagnose` finds it.
         let _ = std::fs::write(dir.join("last-error.txt"), format!("{result:?}"));
         // Leaving without telling Windows makes it start the service again.
@@ -373,12 +380,8 @@ pub mod system {
                 // The first answer only says where to start; its notices are old. So are all after a restart.
                 for notice in answer["notices"].as_array().into_iter().flatten().filter(|_| last.is_some()) {
                     let text = |key: &str| notice[key].as_str().unwrap_or("").to_owned();
-                    let title = match notice["action"].as_str() {
-                        Some("monitored") => format!("Private data was sent to {} and recorded", text("app")),
-                        _ => format!("Cordon stopped private data on its way to {}", text("app")),
-                    };
                     let lines: Vec<_> = notice["lines"].as_array().into_iter().flatten().filter_map(|line| line.as_str()).take(3).collect();
-                    let _ = toast(&title, &lines.join("\n"), &text("page"));
+                    let _ = toast(&text("title"), &lines.join("\n"), &text("page"));
                 }
                 last = Some(newest);
             }

@@ -212,7 +212,11 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     ]
 });
 
-static ENCODED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9+/_-]{24,}={0,2}").unwrap());
+/// Long lines of the same width are one value, as mail programs and `certutil` wrap it.
+static ENCODED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:[A-Za-z0-9+/_-]{60,}\r?\n)*[A-Za-z0-9+/_-]{24,}={0,2}").unwrap());
+
+/// How PDF, Office and zip files start, in base64 and in hex.
+const DOCUMENTS: [(&str, &str); 3] = [("JVBERi", "25504446"), ("UEsDB", "504b0304"), ("0M8R4KGx", "d0cf11e0")];
 
 /// Plain ASCII for characters that only look like it, so invisible or look-alike letters cannot
 /// hide a value. None drops the character.
@@ -332,10 +336,22 @@ impl Detector {
                 found.push(finding);
             }
         }
-        // shortcut: one layer of base64, add other encodings if people are seen using them
+        // shortcut: one layer of base64 or hex, add other encodings if people are seen using them
         for m in ENCODED.find_iter(text) {
-            let token = m.as_str().trim_end_matches('=').replace('-', "+").replace('_', "/");
-            let Ok(bytes) = base64::engine::general_purpose::STANDARD_NO_PAD.decode(token) else { continue };
+            let hex = m.len().is_multiple_of(2) && m.as_str().bytes().all(|b| b.is_ascii_hexdigit());
+            let token: String = m.as_str().trim_end_matches('=').split_whitespace().collect::<String>().replace('-', "+").replace('_', "/");
+            if DOCUMENTS.iter().any(|(base64, bytes)| token.starts_with(base64) || (hex && token.to_ascii_lowercase().starts_with(bytes))) && token.len() > 200 {
+                if self.policy.enabled("unreadable") {
+                    found.push(self.finding("unreadable", "File pasted as code", "rule", text, m.start(), m.end()));
+                }
+                continue;
+            }
+            let bytes = if hex {
+                (0..token.len()).step_by(2).map(|at| u8::from_str_radix(&token[at..at + 2], 16).unwrap_or(0)).collect()
+            } else {
+                let Ok(bytes) = base64::engine::general_purpose::STANDARD_NO_PAD.decode(token) else { continue };
+                bytes
+            };
             let Ok(decoded) = String::from_utf8(bytes) else { continue };
             if let Some(hidden) = self.scan_plain(&decoded, scope).into_iter().next() {
                 found.push(Finding { start: m.start(), end: m.end(), ..hidden });
@@ -384,16 +400,25 @@ impl Detector {
         }
     }
 
-    /// Locates what the model quoted. A quote that is not in the text verbatim is matched by words.
-    pub fn locate_quote(&self, text: &str, category: &str, label: &str, quote: &str) -> Vec<Finding> {
+    /// Something the model saw that has no place in the text. None when it says nothing private.
+    pub fn seen(&self, category: &str, label: &str, quote: &str) -> Option<Finding> {
         let quote = quote.trim();
         let remaining = PLACEHOLDER.replace_all(quote, "");
         if remaining.chars().filter(|c| c.is_alphanumeric()).count() < 3 || self.is_allowed(quote) {
-            return Vec::new();
+            return None;
         }
+        Some(Finding { start: 0, end: 0, redactable: false, ..self.finding(category, label, "ai", quote, 0, quote.len()) })
+    }
+
+    /// Locates what the model quoted. A quote that is not in the text verbatim is matched by words.
+    pub fn locate_quote(&self, text: &str, category: &str, label: &str, quote: &str) -> Vec<Finding> {
+        let quote = quote.trim();
+        let Some(seen) = self.seen(category, label, quote) else { return Vec::new() };
         let words = quote.split_whitespace().map(regex::escape).collect::<Vec<_>>().join(r"\s+");
         let Ok(regex) = Regex::new(&format!("(?i){words}")) else { return Vec::new() };
-        regex.find_iter(text).map(|m| self.finding(category, label, "ai", text, m.start(), m.end())).collect()
+        let found: Vec<_> = regex.find_iter(text).map(|m| self.finding(category, label, "ai", text, m.start(), m.end())).collect();
+        // Models shorten and reword quotes. Not finding the place is no reason to let it go.
+        if found.is_empty() { vec![seen] } else { found }
     }
 
     /// The same value always gets the same placeholder, so the model can still tell people and

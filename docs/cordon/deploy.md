@@ -35,7 +35,28 @@ The agent adds its own certificate to Windows and becomes the laptop's proxy. Pr
 | Install behavior   | System                                                                              |
 | Detection rule     | File `%ProgramFiles%\Cordon\cordon-agent.exe` exists                                |
 
-## 3. Updates
+## 3. Allow AI in the Cordon app only
+
+In the console, open the base policy and set **AI outside Cordon** to Block. Start with "Allow and record" for a week to see what people use.
+
+- AI sites and AI services are refused in every browser and program. Signing in still works, because the tools inside Cordon sign in through the browser.
+- AI programs such as Claude Code, Codex, Cursor, Antigravity and Ollama are ended within a few seconds, also when the file was renamed. The same tools keep running inside Cordon.
+- A program your company needs goes under **Never opened**. If you run the checking model on laptops, add its program there too, such as `ollama.exe`.
+- **Refuse web connections that go around the laptop agent** also stops programs that ignore the Windows proxy. The agent recognizes the check inside the Cordon app by its hash. When the app has another version than the agent, add the hash of its `cordon-gate.exe` to the allowed versions first, or the app loses its connection.
+
+Try this on one spare laptop before you give it to everybody.
+
+## 4. Check with a language model
+
+Fixed rules find cards, passwords and marked documents. Only a model finds a price floor or a planned merger. It must run on your own network.
+
+- For one laptop: any OpenAI-compatible server on that laptop.
+- For a company: one server with a graphics card. Set its address in the policy, with `https` and a key. A name that leads to an address on the internet is refused.
+- Turn on "The model can look at pictures" only for a model that can, such as Qwen 4 35B. Scans and screenshots then go to it as pictures as well as through text recognition.
+- Text in one message or file is read in full up to about 960,000 characters. Longer text is refused. From a longer table the model reads the start of every sheet and a sample of the rest, while the fixed rules read every row.
+- When the model does not answer, nothing is sent. Run two servers if people depend on it, and enter both addresses with a comma between them.
+
+## 5. Updates
 
 Make a release key once and keep it off the console server. Someone who has only the console cannot make laptops run another program.
 
@@ -62,4 +83,7 @@ Laptops look for a newer version every hour.
 - Windows only.
 - The agent cannot pass traffic on to another company proxy. The installer stops if it finds one.
 - A person with administrator rights on their laptop can remove any program, this one too. Give people standard accounts.
-- A program that ignores the Windows proxy settings is not checked. Block direct outgoing connections in your firewall to close this gap.
+- A program that ignores the Windows proxy settings is not checked unless you refuse direct connections (see 3).
+- Programs inside a virtual machine or WSL are not ended, and their traffic may go around the agent. Do not allow either on laptops where this matters.
+- An AI program nobody has heard of is not ended, but its traffic to known AI services is refused.
+- No program stops a photo of the screen.

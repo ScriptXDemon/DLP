@@ -7,9 +7,16 @@ pub struct Who {
     pub user: String,
     /// `chrome.exe`
     pub process: String,
+    /// Its full path.
+    pub path: String,
 }
 
 impl Who {
+    /// Whether the program is listed, by file name or by full path.
+    pub fn is_in(&self, programs: &[String]) -> bool {
+        programs.iter().map(|program| program.trim()).any(|program| program.eq_ignore_ascii_case(&self.process) || program.eq_ignore_ascii_case(&self.path))
+    }
+
     /// The names a policy may use for this person.
     pub fn names(&self) -> Vec<String> {
         let short = self.user.rsplit('\\').next().unwrap_or_default().to_owned();
@@ -21,7 +28,7 @@ impl Who {
 }
 
 #[cfg(windows)]
-mod system {
+pub mod system {
     use super::Who;
     use std::{ffi::c_void, net::SocketAddr};
     use windows::{
@@ -55,7 +62,7 @@ mod system {
         })
     }
 
-    struct Closing(HANDLE);
+    pub struct Closing(pub HANDLE);
     impl Drop for Closing {
         fn drop(&mut self) {
             // SAFETY: the handle was opened by this struct's maker and is closed once.
@@ -64,7 +71,10 @@ mod system {
     }
 
     pub fn who(client: SocketAddr) -> Option<Who> {
-        let pid = owner_of(client)?;
+        process(owner_of(client)?)
+    }
+
+    pub fn process(pid: u32) -> Option<Who> {
         // SAFETY: every buffer below outlives its call, and its size is passed along.
         unsafe {
             let process = Closing(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
@@ -74,7 +84,7 @@ mod system {
                 .map(|()| String::from_utf16_lossy(&path[..length as usize]))
                 .unwrap_or_default();
             let name = image.rsplit('\\').next().unwrap_or_default().to_owned();
-            Some(Who { user: owner(process.0).unwrap_or_default(), process: name })
+            Some(Who { user: owner(process.0).unwrap_or_default(), process: name, path: image })
         }
     }
 

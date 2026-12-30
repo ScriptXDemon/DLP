@@ -403,15 +403,22 @@ const PARTS = [
     return [h("div", null, h("p", { className: "soft" }, "To block known malware and phishing sites, add those categories as site rules."), h("label", { className: "row" }, scan, "Check downloads with the laptop's antivirus, up to 96 MB each"),
       h("label", { className: "row" }, all, "Open the traffic of every site, so downloads from anywhere are checked. Apps that refuse this belong under Never opened.")), () => ({ malwareScan: scan.checked, inspectAll: all.checked })];
   }],
+  ["AI outside Cordon", ["otherAi", "blockDirect", "appVersions"], (p) => {
+    const mode = select({ off: "Allow", monitor: "Allow and record", block: "Block" }, p.otherAi ?? "off", { ariaLabel: "AI outside Cordon" }), direct = h("input", { type: "checkbox", checked: p.blockDirect ?? false });
+    const [versions, readVersions] = listArea(p.appVersions, "SHA-256 of the cordon-gate.exe inside each Cordon app you allow. The one that belongs to this agent is always allowed. One per line.", "Allowed app versions");
+    return [h("div", null, h("p", { className: "soft" }, "Block closes AI sites, AI services and programs such as Claude Code, Codex, Cursor, Antigravity and Ollama on every laptop, so people use AI in the Cordon app only. Signing in for the Cordon app keeps working."), field("AI outside Cordon", mode),
+      h("label", { className: "row", style: "margin-bottom:10px" }, direct, "Refuse web connections that go around the laptop agent. Programs under Never opened may still connect by themselves."), h("p", null, h("b", null, "Cordon app versions")), versions), () => ({ otherAi: mode.value, blockDirect: direct.checked, appVersions: readVersions() })];
+  }],
   ["Never opened", ["bypassSites", "bypassApps"], (p) => {
     const [sites, readSites] = listArea(p.bypassSites, "Sites whose traffic Cordon passes on unread. Nothing sent there is checked. One per line.", "Sites passed on unread");
     const [apps, readApps] = listArea(p.bypassApps, "Programs whose traffic is passed on unread, such as backup.exe. One per line.", "Programs passed on unread");
     return [h("div", null, sites, h("br"), apps), () => ({ bypassSites: readSites(), bypassApps: readApps() })];
   }],
   ["Local checking model", ["ai"], (p) => {
-    const ai = p.ai ?? {}, on = h("input", { type: "checkbox", checked: ai.enabled ?? false }), url = input(ai.url ?? "http://127.0.0.1:11434/v1", { size: 44 }), model = input(ai.model), more = h("textarea", { value: ai.instructions ?? "" });
-    return [h("div", null, h("label", { className: "row", style: "margin-bottom:10px" }, on, "Also check with a local AI model, for names and plans that no pattern can find"), field("Address", url, "Must be this computer or a private network address."), field("Model", model), field("Company rules in plain words", more)),
-      () => ({ ai: { enabled: on.checked, url: url.value.trim(), model: model.value.trim(), instructions: more.value } })];
+    const ai = p.ai ?? {}, on = h("input", { type: "checkbox", checked: ai.enabled ?? false }), url = input(ai.url ?? "http://127.0.0.1:11434/v1", { size: 44 }), model = input(ai.model), more = h("textarea", { value: ai.instructions ?? "" }), vision = h("input", { type: "checkbox", checked: ai.vision ?? false }), key = input(ai.key, { size: 44, type: "password", autocomplete: "off" });
+    return [h("div", null, h("label", { className: "row", style: "margin-bottom:10px" }, on, "Also check with a local AI model, for names and plans that no pattern can find"), field("Address", url, "The laptop itself, or a model server on your private network, by address or name. A name that leads to the internet is refused. For several servers, put commas between them: they share the work and stand in for each other."), field("Model", model), field("Key", key, "Leave empty if the server asks for none. Use https when the server is not the laptop itself."),
+      h("label", { className: "row", style: "margin-bottom:10px" }, vision, "The model can look at pictures, so show it scans, screenshots and charts"), field("Company rules in plain words", more)),
+      () => ({ ai: { enabled: on.checked, url: url.value.trim(), model: model.value.trim(), instructions: more.value, vision: vision.checked, key: key.value.trim() } })];
   }],
   ["Block page and privacy", ["blockPage", "anonymize"], (p) => {
     const head = input(p.blockPage?.heading, { size: 44 }), text = h("textarea", { value: p.blockPage?.message ?? "" }), hide = h("input", { type: "checkbox", checked: p.anonymize ?? false });

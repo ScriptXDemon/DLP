@@ -28,10 +28,10 @@ const fn app(id: &'static str, name: &'static str, kind: Kind, hosts: &'static [
 /// The first match wins, so an upload host shared by several sites belongs to the more specific one.
 pub const APPS: &[App] = &[
     app("chatgpt", "ChatGPT", Kind::Ai, &["chatgpt.com", "*.chatgpt.com", "chat.openai.com", "*.oaiusercontent.com", "api.openai.com", "*.api.openai.com", "sora.com"]),
-    app("claude", "Claude", Kind::Ai, &["claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "api.anthropic.com", "*.claudeusercontent.com"]),
-    app("gemini", "Gemini", Kind::Ai, &["gemini.google.com", "geminiweb-pa.clients6.google.com", "push.clients6.google.com", "content-push.googleapis.com", "generativelanguage.googleapis.com", "aistudio.google.com", "alkalimakersuite-pa.clients6.google.com", "cloudcode-pa.googleapis.com"]),
+    app("claude", "Claude", Kind::Ai, &["claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "api.anthropic.com", "mcp-proxy.anthropic.com", "*.claudeusercontent.com"]),
+    app("gemini", "Gemini", Kind::Ai, &["gemini.google.com", "geminiweb-pa.clients6.google.com", "push.clients6.google.com", "content-push.googleapis.com", "generativelanguage.googleapis.com", "aistudio.google.com", "alkalimakersuite-pa.clients6.google.com", "cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "antigravity.google"]),
     app("notebooklm", "NotebookLM", Kind::Ai, &["notebooklm.google.com"]),
-    app("copilot", "Microsoft Copilot", Kind::Ai, &["copilot.com", "*.copilot.com", "copilot.microsoft.com", "*.copilot.microsoft.com", "m365.cloud.microsoft", "copilot.cloud.microsoft", "substrate.office.com", "*.githubcopilot.com"]),
+    app("copilot", "Microsoft Copilot", Kind::Ai, &["copilot.com", "*.copilot.com", "copilot.microsoft.com", "*.copilot.microsoft.com", "m365.cloud.microsoft", "copilot.cloud.microsoft", "substrate.office.com", "*.githubcopilot.com", "copilot-proxy.githubusercontent.com"]),
     app("perplexity", "Perplexity", Kind::Ai, &["perplexity.ai", "*.perplexity.ai", "ppl-ai-file-upload.s3.amazonaws.com"]),
     app("grok", "Grok", Kind::Ai, &["grok.com", "*.grok.com", "api.x.ai", "x.com/i/api/2/grok", "grok.x.com"]),
     app("abacus", "Abacus AI", Kind::Ai, &["abacus.ai", "*.abacus.ai"]),
@@ -39,6 +39,8 @@ pub const APPS: &[App] = &[
     app("mistral", "Mistral", Kind::Ai, &["chat.mistral.ai", "api.mistral.ai"]),
     app("meta-ai", "Meta AI", Kind::Ai, &["meta.ai", "*.meta.ai"]),
     app("cursor", "Cursor", Kind::Ai, &["*.cursor.sh", "*.cursor.com"]),
+    app("windsurf", "Windsurf", Kind::Ai, &["windsurf.com", "*.windsurf.com", "*.codeium.com", "*.devin.ai"]),
+    app("ollama", "Ollama cloud", Kind::Ai, &["ollama.com/api", "ollama.com/v1"]),
     app("poe", "Poe", Kind::Ai, &["poe.com", "*.poe.com"]),
     app("huggingface", "Hugging Face", Kind::Ai, &["huggingface.co", "router.huggingface.co", "api-inference.huggingface.co"]),
     app("duck", "Duck.ai", Kind::Ai, &["duck.ai", "*.duck.ai", "duckduckgo.com/duckchat"]),

@@ -8711,6 +8711,8 @@
   "200ff55eaf23c2f1": [["provider"], " is unavailable."],
   "97c143e17621f8a1": "Default model not saved",
   "c64ab020a8d1c210": "Model",
+  "b4879de87f54b962": "Show pictures to the model",
+  "76148337978e666c": "For scans, screenshots and charts. Turn it on only if the model can read pictures.",
   "3ff3dc70aa94787d": "Model for new threads in this project.",
   "da6b32170d640ab8": "Default model for new threads. Projects can override it.",
   "7e128bf076790e29": "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",

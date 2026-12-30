@@ -4,11 +4,14 @@ mod categories;
 mod company;
 mod console;
 mod detect;
+#[cfg(windows)]
+mod direct;
 mod engine;
 mod extract;
 mod install;
 mod malware;
 mod policy;
+mod programs;
 mod service;
 mod sites;
 mod web;
@@ -29,6 +32,11 @@ use wire::audit_sent;
 use hudsucker::{
     Proxy,
     certificate_authority::RcgenAuthority,
+    hyper::Uri,
+    hyper_util::{
+        client::legacy::connect::{HttpConnector, proxy::Tunnel},
+        rt::TokioIo,
+    },
     rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair, KeyUsagePurpose},
     rustls::{ClientConfig, crypto::aws_lc_rs},
 };
@@ -194,7 +202,49 @@ fn unreachable(error: &dyn std::error::Error) -> hudsucker::hyper::Response<huds
     hudsucker::hyper::Response::builder().status(502).header("content-type", "text/plain; charset=utf-8").body(body).expect("static response")
 }
 
-async fn proxy<H, W>(listener: TcpListener, ca: RcgenAuthority, http: H, socket: W) -> Result<(), String>
+/// How connections leave. The app's check goes through the laptop's agent while nothing else may
+/// reach the web, and otherwise straight out.
+#[derive(Clone)]
+struct Way {
+    straight: HttpConnector,
+    agent: Option<(Tunnel<HttpConnector>, Arc<Engine>)>,
+}
+
+impl Way {
+    fn new(agent: Option<(u16, Arc<Engine>)>) -> Self {
+        let mut straight = HttpConnector::new();
+        // The caller adds TLS on top.
+        straight.enforce_http(false);
+        let tunnel = |port| Tunnel::new(format!("http://127.0.0.1:{port}").parse().expect("static address"), straight.clone());
+        Self { agent: agent.map(|(port, engine)| (tunnel(port), engine)), straight }
+    }
+}
+
+impl tower_service::Service<Uri> for Way {
+    type Response = TokioIo<tokio::net::TcpStream>;
+    type Error = Box<dyn std::error::Error + Send + Sync>;
+    type Future = std::pin::Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(&mut self, _: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+        std::task::Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, to: Uri) -> Self::Future {
+        let near = policy::is_local_url(&to.to_string());
+        match &self.agent {
+            Some((tunnel, engine)) if !near && engine.detector().policy().block_direct => {
+                let mut tunnel = tunnel.clone();
+                Box::pin(async move { Ok(tunnel.call(to).await?) })
+            }
+            _ => {
+                let mut straight = self.straight.clone();
+                Box::pin(async move { Ok(straight.call(to).await?) })
+            }
+        }
+    }
+}
+
+async fn proxy<H, W>(listener: TcpListener, ca: RcgenAuthority, http: H, socket: W, way: Way) -> Result<(), String>
 where
     H: hudsucker::HttpHandler,
     W: hudsucker::WebSocketHandler,
@@ -210,7 +260,7 @@ where
         .https_or_http()
         .enable_http1()
         .enable_http2()
-        .build();
+        .wrap_connector(way);
     let mut client = hudsucker::hyper_util::client::legacy::Client::builder(hudsucker::hyper_util::rt::TokioExecutor::new());
     client.http1_title_case_headers(true).http1_preserve_header_case(true).http2_max_header_list_size(1024 * 1024);
     Proxy::builder()
@@ -246,7 +296,8 @@ async fn run() -> Result<(), String> {
     let text = |e: &dyn std::fmt::Display| e.to_string();
     // `--agent` points at an agent that is not installed, for testing.
     let agent = args.next().filter(|flag| flag == "--agent").and_then(|_| args.next()?.to_str()?.parse().ok());
-    let engine = match company::agent_port().or(agent) {
+    let agent = company::agent_port().or(agent);
+    let engine = match agent {
         Some(port) => company::engine(&data_dir, port).await?,
         None => Arc::new(Engine::new(&data_dir)?),
     };
@@ -258,7 +309,7 @@ async fn run() -> Result<(), String> {
     write_ca_bundle(&ca_path, &certificate).map_err(|e| text(&e))?;
     let proxy_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.map_err(|e| text(&e))?;
     let proxy_port = proxy_listener.local_addr().map_err(|e| text(&e))?.port();
-    let proxy = proxy(proxy_listener, ca, wire::Gate(engine.clone()), hudsucker::NoopHandler::default());
+    let proxy = proxy(proxy_listener, ca, wire::Gate(engine.clone()), hudsucker::NoopHandler::default(), Way::new(agent.map(|port| (port, engine.clone()))));
 
     let expected = format!("Bearer {token}");
     let api = Router::new()

@@ -68,6 +68,9 @@ export const PrivacyPolicy = Schema.Struct({
   categories: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   malwareScan: Schema.Boolean,
   inspectAll: Schema.Boolean,
+  otherAi: PrivacyMode,
+  blockDirect: Schema.Boolean,
+  appVersions: Schema.Array(Schema.String),
   blockPage: Schema.Struct({ heading: Schema.String, message: Schema.String }),
   anonymize: Schema.Boolean,
   terms: Schema.Array(Schema.String),
@@ -78,6 +81,9 @@ export const PrivacyPolicy = Schema.Struct({
     url: Schema.String,
     model: Schema.String,
     instructions: Schema.String,
+    /** The model may be shown scans and pictures. */
+    vision: Schema.Boolean,
+    key: Schema.String,
   }),
   extraHosts: Schema.Array(Schema.String),
 });

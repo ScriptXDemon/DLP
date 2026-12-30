@@ -2,7 +2,7 @@
 use crate::{
     detect::Finding,
     engine::{Engine, Sink, Source},
-    policy::{Mode, Policy, PolicyFile, site_matches},
+    policy::{Mode, Policy, PolicyFile, is_local_url, site_matches},
     random_bytes,
     sites::{App, Kind, app_for, app_on_host, has_account_limit, limit_accounts},
     web::{Outgoing, Piece, Uploads, message},
@@ -18,12 +18,14 @@ use hudsucker::{
     },
     tokio_tungstenite::tungstenite::Message,
 };
+use regex::Regex;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, RwLock,
+        Arc, LazyLock, Mutex, RwLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
@@ -67,6 +69,20 @@ struct Notice {
     site: Option<(String, String)>,
     made: Instant,
 }
+
+impl Notice {
+    fn title(&self) -> String {
+        match self.action {
+            "monitored" => format!("Private data was sent to {} and recorded", self.app),
+            OUTSIDE => format!("{} is not allowed here", self.app),
+            _ => format!("Private data was stopped on its way to {}", self.app),
+        }
+    }
+}
+
+/// The notice about AI used outside the Cordon app.
+const OUTSIDE: &str = "outside";
+const USE_CORDON: &str = "Your company allows AI only in the Cordon app, where private data is taken out first. Open Cordon from the Start menu.";
 
 #[derive(Default)]
 struct Notices {
@@ -141,6 +157,69 @@ impl Agent {
         ids.sort_unstable();
         ids.dedup();
         ids
+    }
+
+    /// Whether anybody here may not run AI programs outside Cordon.
+    pub fn limits_programs(&self) -> bool {
+        let policies = self.policies.read().unwrap();
+        !self.disabled.load(Ordering::Relaxed) && policies.users.values().chain([&policies.default]).any(|p| p.other_ai != Mode::Off)
+    }
+
+    pub fn blocks_direct(&self) -> bool {
+        let policies = self.policies.read().unwrap();
+        !self.disabled.load(Ordering::Relaxed) && policies.users.values().chain([&policies.default]).any(|p| p.block_direct)
+    }
+
+    /// Programs that may reach the web around the agent: bypassed apps written with their full path.
+    pub fn direct_programs(&self) -> Vec<String> {
+        let policies = self.policies.read().unwrap();
+        let mut paths: Vec<String> = policies.users.values().chain([&policies.default]).flat_map(|p| &p.bypass_apps).map(|app| app.trim().to_owned()).filter(|app| app.contains('\\')).collect();
+        paths.sort_unstable();
+        paths.dedup();
+        paths
+    }
+
+    /// Records an AI program that runs outside Cordon and says what to do with it.
+    pub fn outside_program(&self, who: &Who, name: &str) -> Mode {
+        let policy = self.policy_for(&who.user);
+        let bypassed = who.is_in(&policy.bypass_apps);
+        // The person must be known: a service of Windows itself is nobody's AI program.
+        if bypassed || who.user.is_empty() || policy.other_ai == Mode::Off {
+            return Mode::Off;
+        }
+        self.outside(who, &policy, "this computer", name);
+        policy.other_ai
+    }
+
+    fn outside(&self, who: &Who, policy: &Policy, place: &str, app: &str) {
+        let stopped = policy.other_ai == Mode::Block;
+        if self.seen_recently(format!("outside|{stopped}|{}|{app}", who.user)) {
+            return;
+        }
+        if let Ok(engine) = self.engine(who) {
+            let source = Source { place: place.into(), app: app.into(), user: self.shown(who), process: who.process.clone(), ..Source::default() };
+            engine.audit(&source, if stopped { "blocked" } else { "monitored" }, &[], Some("AI outside Cordon"), false);
+        }
+        if stopped {
+            self.notify(Notice { number: 0, token: token(), user: who.user.clone(), app: app.into(), action: OUTSIDE, lines: vec![USE_CORDON.into()], pieces: Vec::new(), site: None, made: Instant::now() });
+        }
+    }
+
+    /// The answer to AI use outside Cordon, or nothing when this request may go on.
+    fn outside_site(&self, who: &Who, policy: &Policy, host: &str, req: &Request<Body>) -> Option<Response<Body>> {
+        if policy.other_ai == Mode::Off || !uses_ai(policy, host, req) {
+            return None;
+        }
+        let app = app_for(host, req.uri().path()).map_or(host, |app| app.name);
+        self.outside(who, policy, host, app);
+        if policy.other_ai != Mode::Block {
+            return None;
+        }
+        Some(if wants_page(req) {
+            page(policy, StatusCode::FORBIDDEN, &format!("{app} is not allowed here"), USE_CORDON, "")
+        } else {
+            answer(StatusCode::FORBIDDEN, "application/json", json!({ "type": "error", "detail": USE_CORDON, "message": USE_CORDON, "error": { "type": "permission_error", "code": "cordon_only", "message": USE_CORDON } }).to_string())
+        })
     }
 
     pub fn users(&self) -> Vec<String> {
@@ -278,7 +357,7 @@ impl Agent {
                     .list
                     .iter()
                     .filter(|n| n.number > after && n.user == who.user)
-                    .map(|n| json!({ "number": n.number, "app": n.app, "action": n.action, "lines": n.lines, "page": format!("https://{OWN_HOST}/notice/{}", n.token) }))
+                    .map(|n| json!({ "number": n.number, "app": n.app, "action": n.action, "title": n.title(), "lines": n.lines, "page": format!("https://{OWN_HOST}/notice/{}", n.token) }))
                     .collect();
                 answer(StatusCode::OK, "application/json", json!({ "last": notices.last, "notices": list }).to_string())
             }
@@ -308,11 +387,7 @@ impl Agent {
                 } else {
                     format!(r#"<form method="post" action="/notice/{token}/approve"><button>Allow it this time</button></form><p>Your administrator can see that this was found and that you allowed it.</p>"#)
                 };
-                let title = match notice.action {
-                    "monitored" => format!("Private data was sent to {} and recorded", notice.app),
-                    _ => format!("Private data was stopped on its way to {}", notice.app),
-                };
-                page(&policy, StatusCode::OK, &title, "", &format!("<ul>{list}</ul>{form}"))
+                page(&policy, StatusCode::OK, &notice.title(), "", &format!("<ul>{list}</ul>{form}"))
             }
             (&Method::POST, ["notice", token, "approve"]) => {
                 let found = self.notices.lock().unwrap().list.iter_mut().find(|n| n.token == *token).map(|n| (std::mem::take(&mut n.pieces), n.app.clone()));
@@ -419,6 +494,56 @@ impl Held {
     }
 }
 
+fn wants_page(req: &Request<Body>) -> bool {
+    *req.method() == Method::GET && req.headers().get(ACCEPT).is_some_and(|accept| String::from_utf8_lossy(accept.as_bytes()).contains("text/html"))
+}
+
+/// Hosts that carry other work too, so only what belongs to an AI page counts there.
+const SHARED: &[&str] = &["substrate.office.com", "push.clients6.google.com", "content-push.googleapis.com", "m365.cloud.microsoft", "huggingface.co"];
+
+/// Whether a request opens or uses an AI service. Signing in stays possible, since the tools inside
+/// Cordon sign in through the browser.
+fn uses_ai(policy: &Policy, host: &str, req: &Request<Body>) -> bool {
+    static SIGN_IN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[/_-])(?:auth|oauth2?|authorize|log-?in|sign-?in|sso|saml|callback|magic-link|verify|device|cdn-cgi)(?:[/_-]|$)").unwrap());
+    let path = req.uri().path();
+    let known = app_for(host, path).is_some_and(|app| app.kind == Kind::Ai) || wire::is_ai_host(host, &policy.extra_hosts) || is_ai_path(path);
+    let allowed = policy.trusts(host, path) || policy.site_rule(host, path).is_some_and(|rule| rule.mode == Mode::Off);
+    if !known || allowed || matches!(*req.method(), Method::HEAD | Method::OPTIONS) {
+        return false;
+    }
+    if SHARED.contains(&host) && !path.to_ascii_lowercase().contains("copilot") {
+        let from = ["origin", "referer"].iter().find_map(|name| req.headers().get(*name)?.to_str().ok()?.parse::<hudsucker::hyper::Uri>().ok()?.host().map(str::to_owned));
+        let ai_page = from.is_some_and(|from| !SHARED.contains(&from.as_str()) && app_for(&from, "/").is_some_and(|app| app.kind == Kind::Ai));
+        // Hugging Face is also where models and code are read; only its chat and its API take prompts.
+        return ai_page || is_ai_path(path) || path.starts_with("/chat");
+    }
+    if req.headers().contains_key(UPGRADE) {
+        return true;
+    }
+    // Pictures and scripts of a page are harmless, and the sign-in page needs them.
+    !SIGN_IN.is_match(path) && (*req.method() != Method::GET || wants_page(req))
+}
+
+/// Whether the caller is the check inside the Cordon app, by the hash of its program.
+fn is_cordon(who: &Who, policy: &Policy) -> bool {
+    static HASHES: LazyLock<Mutex<HashMap<(String, Option<std::time::SystemTime>), String>>> = LazyLock::new(Mutex::default);
+    let hash = |path: &str| {
+        let changed = std::fs::metadata(path).and_then(|file| file.modified()).ok();
+        let key = (path.to_owned(), changed);
+        if let Some(known) = HASHES.lock().unwrap().get(&key) {
+            return Some(known.clone());
+        }
+        let hash = crate::console::store::hex(&Sha256::digest(std::fs::read(path).ok()?));
+        HASHES.lock().unwrap().insert(key, hash.clone());
+        Some(hash)
+    };
+    if !who.process.eq_ignore_ascii_case("cordon-gate.exe") {
+        return false;
+    }
+    let own = std::env::current_exe().ok().and_then(|exe| hash(&exe.to_string_lossy()));
+    hash(&who.path).is_some_and(|caller| own.as_ref() == Some(&caller) || policy.app_versions.iter().any(|version| version.trim().eq_ignore_ascii_case(&caller)))
+}
+
 fn token() -> String {
     random_bytes().iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -472,8 +597,11 @@ impl Handler {
 
     fn opens(&self, who: &Who, host: &str) -> bool {
         let policy = self.agent.policy_for(&who.user);
+        if is_cordon(who, &policy) {
+            return false;
+        }
         let bypassed = policy.bypass_sites.iter().any(|site| site_matches(site, host, ""))
-            || policy.bypass_apps.iter().any(|app| app.trim().eq_ignore_ascii_case(&who.process));
+            || who.is_in(&policy.bypass_apps);
         let ruled = policy.host_rule(host).is_some_and(|rule| rule.mode != Mode::Off);
         !self.agent.disabled.load(Ordering::Relaxed)
             && !bypassed
@@ -483,14 +611,13 @@ impl Handler {
     async fn check(&mut self, who: &Who, host: &str, mut req: Request<Body>) -> RequestOrResponse {
         let agent = self.agent.clone();
         let policy = agent.policy_for(&who.user);
-        if let Some(page) = agent.site_page(who, &policy, host, &req) {
+        if let Some(page) = agent.site_page(who, &policy, host, &req).or_else(|| agent.outside_site(who, &policy, host, &req)) {
             return page.into();
         }
         let path = req.uri().path().to_owned();
         if let Err(service) = limit_accounts(&policy.accounts, host, &path, req.headers_mut()) {
             let text = format!("Only your company's {service} account is allowed on this computer.");
-            let shown = req.headers().get(ACCEPT).is_some_and(|accept| String::from_utf8_lossy(accept.as_bytes()).contains("text/html"));
-            return if shown { page(&policy, StatusCode::FORBIDDEN, "This account is blocked", &text, "").into() } else { answer(StatusCode::FORBIDDEN, "application/json", json!({ "error": { "message": text } }).to_string()).into() };
+            return if wants_page(&req) { page(&policy, StatusCode::FORBIDDEN, "This account is blocked", &text, "").into() } else { answer(StatusCode::FORBIDDEN, "application/json", json!({ "error": { "message": text } }).to_string()).into() };
         }
         let api = is_ai_path(&path);
         let Some(app) = app_for(host, &path) else {
@@ -610,7 +737,15 @@ impl HttpHandler for Handler {
             return self.agent.own_page(&who, req).await.into();
         }
         if !self.opens(&who, &host) {
-            return if is_ai_path(req.uri().path()) && !self.agent.disabled.load(Ordering::Relaxed) { self.api(&who, &host, &host, req).await } else { req.into() };
+            if !is_ai_path(req.uri().path()) || self.agent.disabled.load(Ordering::Relaxed) {
+                return req.into();
+            }
+            // A model on the company's own network is not somebody else's service.
+            let own = is_local_url(&format!("http://{host}"));
+            return match self.agent.outside_site(&who, &self.agent.policy_for(&who.user), &host, &req).filter(|_| !own) {
+                Some(page) => page.into(),
+                None => self.api(&who, &host, &host, req).await,
+            };
         }
         self.scan = self.agent.policy_for(&who.user).malware_scan.then(|| host.clone());
         self.check(&who, &host, req).await
@@ -660,5 +795,45 @@ impl WebSocketHandler for Handler {
             Ok(()) => Some(sent),
             Err(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_ai_use_from_signing_in_and_other_work() {
+        let policy: Policy = serde_json::from_str(r#"{"otherAi":"block","siteRules":[{"site":"ai.partner.com","mode":"off"}],"extraHosts":["ai.partner.com","llm.vendor.com"],"trustedSites":["poe.com"]}"#).unwrap();
+        let uses = |method: &str, url: &str, headers: &[(&str, &str)]| {
+            let mut req = Request::builder().method(method).uri(url);
+            for (name, value) in headers {
+                req = req.header(*name, *value);
+            }
+            let req = req.body(Body::empty()).unwrap();
+            uses_ai(&policy, req.uri().host().unwrap(), &req)
+        };
+        let page = [("accept", "text/html,*/*")];
+        assert!(uses("GET", "https://chatgpt.com/", &page));
+        assert!(uses("GET", "https://claude.ai/new", &page));
+        assert!(uses("POST", "https://chatgpt.com/backend-api/conversation", &[]));
+        assert!(uses("POST", "https://api.anthropic.com/v1/messages", &[]));
+        assert!(uses("POST", "https://llm.vendor.com/v1/chat/completions", &[]));
+        assert!(uses("POST", "https://unknown.example/v1/chat/completions", &[]));
+        assert!(uses("GET", "https://copilot.microsoft.com/c/api/chat", &[("upgrade", "websocket")]));
+        assert!(uses("GET", "https://substrate.office.com/m365Copilot/Chathub", &[("upgrade", "websocket")]));
+        assert!(uses("POST", "https://push.clients6.google.com/upload/", &[("origin", "https://gemini.google.com")]));
+        // Signing in, page parts, office work and what the company allows.
+        assert!(!uses("GET", "https://claude.ai/oauth/authorize", &page));
+        assert!(!uses("POST", "https://claude.ai/v1/oauth/org/authorize", &[]));
+        assert!(!uses("GET", "https://claude.ai/login", &page));
+        assert!(!uses("POST", "https://claude.ai/api/auth/send_magic_link", &[]));
+        assert!(!uses("GET", "https://chatgpt.com/assets/app.js", &[]));
+        assert!(!uses("POST", "https://substrate.office.com/search/api/v2/query", &[("origin", "https://outlook.office.com")]));
+        assert!(!uses("POST", "https://push.clients6.google.com/upload/", &[("origin", "https://drive.google.com")]));
+        assert!(!uses("GET", "https://huggingface.co/Qwen", &page));
+        assert!(!uses("POST", "https://ai.partner.com/v1/chat/completions", &[]));
+        assert!(!uses("POST", "https://poe.com/api/gql", &[]));
+        assert!(!uses("POST", "https://github.com/login", &[]));
     }
 }

@@ -52,7 +52,7 @@ pub struct Policy {
     pub accounts: Accounts,
     /// Sites whose connections are never opened, such as apps that refuse any other certificate.
     pub bypass_sites: Vec<String>,
-    /// Programs whose connections are never opened, such as `backup.exe`.
+    /// Programs whose connections are never opened, such as `backup.exe` or its full path.
     pub bypass_apps: Vec<String>,
     /// Whole sites to warn about or block. The first match wins.
     pub site_rules: Vec<SiteRule>,
@@ -62,6 +62,12 @@ pub struct Policy {
     pub malware_scan: bool,
     /// Open every site, so files from anywhere are checked. Bypassed sites stay closed.
     pub inspect_all: bool,
+    /// AI websites and AI programs outside the Cordon app. Off checks what they send, like any site.
+    pub other_ai: Mode,
+    /// Programs that go around the agent get no web connection.
+    pub block_direct: bool,
+    /// SHA-256 of the `cordon-gate.exe` of further app versions that may use AI. The agent's own always may.
+    pub app_versions: Vec<String>,
     pub block_page: BlockPage,
     /// Findings are recorded without a name, and use is not counted.
     pub anonymize: bool,
@@ -100,6 +106,10 @@ pub struct AiPolicy {
     pub model: String,
     /// Plain-language company rules added to the model's instructions.
     pub instructions: String,
+    /// The model can look at pictures, so scans and photos go to it as they are.
+    pub vision: bool,
+    /// Sent as a bearer token, for a model server that serves the whole company.
+    pub key: String,
 }
 
 impl Default for Policy {
@@ -116,6 +126,9 @@ impl Default for Policy {
             categories: BTreeMap::new(),
             malware_scan: false,
             inspect_all: false,
+            other_ai: Mode::Off,
+            block_direct: false,
+            app_versions: Vec::new(),
             block_page: BlockPage::default(),
             anonymize: false,
             terms: Vec::new(),
@@ -134,6 +147,8 @@ impl Default for AiPolicy {
             url: "http://127.0.0.1:11434/v1".into(),
             model: String::new(),
             instructions: String::new(),
+            vision: false,
+            key: String::new(),
         }
     }
 }
@@ -151,6 +166,9 @@ impl Policy {
         let modes = self.modes.values().chain(self.exceptions.iter().map(|e| &e.mode)).chain(self.site_rules.iter().map(|r| &r.mode));
         if modes.into_iter().any(|mode| *mode == Mode::Approved) {
             return Err("Choose block, warn, monitor or off.".into());
+        }
+        if !matches!(self.other_ai, Mode::Off | Mode::Monitor | Mode::Block) {
+            return Err("AI outside Cordon can be blocked, monitored or off.".into());
         }
         for rule in &self.site_rules {
             if let Some(id) = rule.site.strip_prefix("category:")
@@ -171,7 +189,7 @@ impl Policy {
             if self.ai.model.trim().is_empty() {
                 return Err("Choose a local model name.".into());
             }
-            if !is_local_url(&self.ai.url) {
+            if !is_company_url(&self.ai.url) {
                 return Err("The checking model must run on this computer or a private network address.".into());
             }
         }
@@ -279,18 +297,32 @@ pub fn current_user() -> Vec<String> {
     std::env::var("USER").into_iter().collect()
 }
 
-/// The checking model sees raw data, so only a loopback or private literal address is accepted.
+pub fn is_private_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private(),
+        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local(),
+    }
+}
+
+/// The host of a web address, as an IP address when it is written as one.
+fn host_of(url: &str) -> Option<Result<IpAddr, String>> {
+    let url = reqwest::Url::parse(url).ok().filter(|url| matches!(url.scheme(), "http" | "https"))?;
+    let host = url.host_str()?.trim_matches(['[', ']']);
+    Some(host.parse().map_err(|_| host.to_owned()))
+}
+
 pub fn is_local_url(url: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(url) else { return false };
-    if !matches!(url.scheme(), "http" | "https") {
-        return false;
+    match host_of(url) {
+        Some(Ok(ip)) => is_private_ip(ip),
+        Some(Err(name)) => name == "localhost",
+        None => false,
     }
-    let host = url.host_str().unwrap_or("").trim_matches(['[', ']']);
-    match host.parse::<IpAddr>() {
-        Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private(),
-        Ok(IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unique_local(),
-        Err(_) => host == "localhost",
-    }
+}
+
+/// The checking model sees raw data. A name is accepted here because the client that connects
+/// (`ai::local_client`) refuses it when it leads to a public address. Commas separate servers.
+pub fn is_company_url(urls: &str) -> bool {
+    urls.split(',').all(|url| host_of(url.trim()).is_some_and(|host| host.map_or(true, is_private_ip)))
 }
 
 pub struct PolicyFile {
@@ -384,5 +416,9 @@ mod tests {
         assert!(!is_local_url("https://api.openai.com/v1"));
         assert!(!is_local_url("http://127.0.0.1.evil.com/v1"));
         assert!(!is_local_url("http://8.8.8.8/v1"));
+        assert!(is_company_url("https://models.acme.internal/v1") && is_company_url("http://10.0.0.4/v1"));
+        assert!(!is_company_url("http://8.8.8.8/v1") && !is_company_url("ftp://models.acme.internal"));
+        assert!(is_company_url("http://10.0.0.4/v1, http://10.0.0.5/v1"));
+        assert!(!is_company_url("http://10.0.0.4/v1, http://8.8.8.8/v1") && !is_company_url("http://10.0.0.4/v1,"));
     }
 }

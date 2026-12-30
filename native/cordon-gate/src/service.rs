@@ -1,7 +1,7 @@
 //! Runs the agent: its files, its certificate and its link to the console.
 use crate::{
     agent::{Agent, Handler, Policies},
-    categories, install, new_ca, proxy, write_ca_bundle,
+    Way, categories, install, new_ca, programs, proxy, write_ca_bundle,
 };
 use hudsucker::{certificate_authority::RcgenAuthority, rcgen::KeyPair};
 use serde::{Deserialize, Serialize};
@@ -95,7 +95,8 @@ pub fn authority(dir: &Path) -> Result<(RcgenAuthority, PathBuf), String> {
     Ok((ca, own))
 }
 
-pub async fn run(dir: PathBuf, port: Option<u16>) -> Result<(), String> {
+/// `programs_in` lets an agent that is not installed end AI programs, but only those in that folder.
+pub async fn run(dir: PathBuf, port: Option<u16>, programs_in: Option<PathBuf>) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
     let config: Config = read_json(&dir.join("agent.json"))?;
     let policies: Policies = read_json(&dir.join("policies.json"))?;
@@ -118,6 +119,13 @@ pub async fn run(dir: PathBuf, port: Option<u16>) -> Result<(), String> {
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
     });
+    if install::is_installed() || programs_in.is_some() {
+        tokio::spawn(programs::watch(agent.clone(), programs_in));
+    }
+    #[cfg(windows)]
+    if install::is_installed() {
+        tokio::spawn(close_direct(agent.clone(), dir.clone()));
+    }
     println!("{}", json!({ "port": port, "caPath": own }));
 
     // Held while the queue file is renamed, so an event is never written to a file already sent.
@@ -141,7 +149,31 @@ pub async fn run(dir: PathBuf, port: Option<u16>) -> Result<(), String> {
         tokio::spawn(follow(agent.clone(), link, orders, dir, port));
     }
     let handler = Handler::new(agent.clone());
-    proxy(listener, ca, handler.clone(), handler).await
+    proxy(listener, ca, handler.clone(), handler, Way::new(None)).await
+}
+
+/// Follows the setting that lets nothing reach the web around the agent.
+#[cfg(windows)]
+async fn close_direct(agent: Arc<Agent>, dir: PathBuf) {
+    let mut now: Option<(Vec<String>, crate::direct::Closed)> = None;
+    loop {
+        let wanted = agent.blocks_direct();
+        if wanted != now.is_some() {
+            now = None;
+            if wanted {
+                let allowed = agent.direct_programs();
+                match crate::direct::close(&allowed) {
+                    Ok(closed) => now = Some((allowed, closed)),
+                    Err(error) => drop(std::fs::write(dir.join("last-error.txt"), &error)),
+                }
+            }
+        } else if now.as_ref().is_some_and(|(allowed, _)| *allowed != agent.direct_programs()) {
+            // Opened and closed again with the new list on the next round.
+            now = None;
+            continue;
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
 }
 
 /// The console, reached directly: the agent never goes through itself.
@@ -373,7 +405,7 @@ pub async fn command(name: &str, args: &[String]) -> Result<(), String> {
     match name {
         "run" => {
             let port = option("--port").map(|port| port.parse().map_err(|_| "--port needs a number".to_owned())).transpose()?;
-            run(dir, port).await
+            run(dir, port, option("--programs-in").map(PathBuf::from)).await
         }
         "enroll" => {
             let (console, token) = option("--console").zip(option("--token")).ok_or("usage: cordon-gate agent enroll --console <address> --token <code>")?;
