@@ -54,7 +54,7 @@ Fixed rules find cards, passwords and marked documents. Only a model finds a pri
 
 - For one laptop: any OpenAI-compatible server on that laptop.
 - For a company: one server with a graphics card. Set its address in the policy, with `https` and a key. A name that leads to an address on the internet is refused.
-- Turn on "The model can look at pictures" only for a model that can, such as Qwen 4 35B. Scans and screenshots then go to it as pictures as well as through text recognition.
+- Use a model that can look at pictures, such as Qwen 4 35B, start its server with pictures on (Basalt: `--vision dynamic`), and turn on "The model can look at pictures". Scans and screenshots then go to it as pictures as well as through text recognition. **Without this, a private picture that text recognition cannot read is let through:** of 16 upside-down, sideways, faint or busy pictures, 3 were stopped without it and 16 with it.
 - Text in one message or file is read in full up to about 960,000 characters. Longer text is refused. From a longer table the model reads the start of every sheet, a sample of the rest and the rows with the most unusual words, while the fixed rules read every row.
 - When the model does not answer, nothing is sent. Run two servers if people depend on it, and enter both addresses with a comma between them.
 

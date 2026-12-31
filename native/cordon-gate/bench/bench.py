@@ -5,6 +5,8 @@ python bench.py load --model-url ... --model NAME --out <file.json> [--levels 1,
 python bench.py office --model-url ...[,...] --model NAME --out <file.json> [--levels 300,1000,3000] [--per-hour 20] [--seconds 120] [--vision]
     people who each start --per-hour checks at random moments; several addresses share the work.
     With --gate everything goes through real gates, so second checks and retries count too (no scans)
+python bench.py coding <folder with source code> --gate <cordon-gate.exe> --model-url ... --model NAME --out <file.json> [--levels 10,25,50] [--seconds 180]
+    developers who each let a coding tool work: it reads code, waits for the check, thinks about 12 seconds, reads on
 python bench.py rules --gate <cordon-gate.exe> --out <file.json>
 python bench.py big --gate <cordon-gate.exe> --out <file.json> --model-url ... --model NAME [--vision]
 """
@@ -13,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 args = argparse.ArgumentParser()
-args.add_argument("what", choices=["quality", "load", "rules", "big", "office"])
+args.add_argument("what", choices=["quality", "load", "rules", "big", "office", "coding"])
 args.add_argument("corpus", nargs="?")
 for name in ("--gate", "--out", "--model-url", "--model", "--levels", "--seconds", "--key", "--kinds", "--per-hour"):
     args.add_argument(name)
@@ -256,6 +258,45 @@ async def office():
     return {"throughGates": bool(gates), "servers": len(servers), "perPersonPerHour": float(args.per_hour or 20), "mix": kinds, "levels": result}
 
 
+async def coding():
+    import aiohttp
+    files = [path.read_text(encoding="utf8", errors="ignore").splitlines(True) for path in Path(args.corpus).glob("*.py")]
+    files, result = [lines for lines in files if len(lines) > 60], {}
+    # shortcut: 40 gates stand for all developers, raise it when more than 160 model calls run at once
+    gates = [Gate(policy(True)) for _ in range(40)]
+    async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=0), timeout=aiohttp.ClientTimeout(total=600)) as http:
+        for people in map(int, (args.levels or "10,25,50").split(",")):
+            rows, stopped, end = [], [], time.perf_counter() + float(args.seconds or 180)
+
+            async def developer(number):
+                pick, gate, turn = random.Random(people * 1000 + number), gates[number % len(gates)], 0
+                await asyncio.sleep(pick.uniform(0, 12))
+                while time.perf_counter() < end:
+                    turn += 1
+                    lines = pick.choice(files)
+                    at, count = pick.randrange(len(lines) - 50), int(min(800, pick.lognormvariate(4.4, 1)) + 5)
+                    text = f"{people}/{number}/{turn}\n" + "".join(lines[at:at + count])
+                    start = time.perf_counter()
+                    try:
+                        async with http.post(f"http://127.0.0.1:{gate.at['apiPort']}/scan", json={"text": text}, headers={"authorization": f"Bearer {gate.at['token']}"}) as reply:
+                            answer = await reply.json()
+                        error = answer["message"]["error"]
+                        if not answer["allowed"] and not error:
+                            stopped.append({"text": text[:3000], "found": answer["message"]["findings"]})
+                    except Exception as problem:
+                        error = repr(problem)
+                    rows.append((time.perf_counter() - start, error, len(text)))
+                    await asyncio.sleep(pick.expovariate(1 / 12))
+
+            await asyncio.gather(*map(developer, range(people)))
+            times = [row[0] for row in rows if not row[1]]
+            result[str(people)] = {"checks": len(rows), "failed": len(rows) - len(times), "averageKB": round(sum(row[2] for row in rows) / len(rows) / 1000, 1), "median": share(times, 0.5), "p95": share(times, 0.95), "longest": share(times, 1), "stopped": len(stopped), "whatStopped": stopped[:40]}
+            print(people, json.dumps({**result[str(people)], "whatStopped": [(f["source"], f["label"], f["sample"]) for one in stopped[:15] for f in one["found"][:2]]}), flush=True)
+    for gate in gates:
+        gate.close()
+    return result
+
+
 def workload_text(seed, size):
     import corpus
     pick = random.Random(seed)
@@ -392,6 +433,6 @@ def big():
     return result
 
 
-answer = asyncio.run({"load": load, "office": office}[args.what]()) if args.what in ("load", "office") else {"quality": quality, "rules": rules, "big": big}[args.what]()
+answer = asyncio.run({"load": load, "office": office, "coding": coding}[args.what]()) if args.what in ("load", "office", "coding") else {"quality": quality, "rules": rules, "big": big}[args.what]()
 if args.out:
     Path(args.out).write_text(json.dumps(answer, indent=1))
