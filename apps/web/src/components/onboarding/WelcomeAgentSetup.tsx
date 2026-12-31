@@ -597,8 +597,10 @@ export function SetupAgentRow({
         gt`Checking…`
       ) : waiting ? (
         installedLine
+      ) : phase === "signIn" || phase === "terminalSignIn" ? (
+        gt`Not signed in`
       ) : (
-        gt`Not set up`
+        gt`Not installed yet`
       );
     const trailing =
       state === "ready" ? (
@@ -613,11 +615,11 @@ export function SetupAgentRow({
         <Button
           size="xs"
           variant={primary ? "default" : "outline"}
-          aria-label={gt`Set up ${{ agent: name }}`}
+          aria-label={gt`Sign in to ${{ agent: name }}`}
           disabled={!canSetUp}
           onClick={() => setup.start([instanceId])}
         >
-          <T>Set up</T>
+          {phase === "signIn" || phase === "terminalSignIn" ? gt`Sign in` : gt`Install and sign in`}
         </Button>
       );
     return <AgentRowLayout provider={provider} detail={detail} trailing={trailing} />;

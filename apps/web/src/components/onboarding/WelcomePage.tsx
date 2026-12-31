@@ -110,6 +110,7 @@ import { useDesktopCliCommand } from "../settings/CliCommandSettingsRow";
 import { useTelemetryLockedOffMessage } from "../settings/TelemetrySettings";
 import { TerminalViewport } from "../ThreadTerminalDrawer";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { WelcomeStepCount } from "./CordonIntroStep";
 import {
   AgentRowLayout,
   ReadyMark,
@@ -143,6 +144,7 @@ export function WelcomePage({
   environmentId,
   onDone,
   onCancel,
+  firstRun = false,
   reviewProjects = false,
   setupInstanceId,
 }: {
@@ -150,6 +152,8 @@ export function WelcomePage({
   readonly onDone: (projectRef?: ScopedProjectRef) => void | Promise<void>;
   // Leaves without importing or finishing setup, such as back to Settings.
   readonly onCancel?: (() => void) | undefined;
+  // Follows Cordon's introduction, as step 2.
+  readonly firstRun?: boolean;
   readonly reviewProjects?: boolean;
   // An agent to start setting up on arrival, such as from a chat banner's Set up button.
   readonly setupInstanceId?: ProviderInstanceId | undefined;
@@ -326,6 +330,7 @@ export function WelcomePage({
         {isElectron ? <WorkspacePageHeader electron /> : null}
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-both">
           <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col px-6 pt-12 pb-8 sm:pt-20">
+            {firstRun ? <WelcomeStepCount step={2} /> : null}
             <AgentsSection
               environmentId={environmentId}
               label={label}
@@ -358,7 +363,7 @@ export function WelcomePage({
                 <span />
               ) : (
                 <span className="text-sm text-muted-foreground/60">
-                  {gt`Projects · after your first agent is ready`}
+                  {gt`Projects · after you are signed in`}
                 </span>
               )}
               <div className="flex items-center gap-3">
@@ -369,7 +374,7 @@ export function WelcomePage({
                 )}
                 {agentReady ? null : (
                   <InlineButton tone="muted" disabled={isImporting} onClick={start}>
-                    <T>Start without an agent</T>
+                    <T>Skip for now</T>
                   </InlineButton>
                 )}
                 <Button disabled={!agentReady || isImporting} onClick={start}>
@@ -426,9 +431,9 @@ function WelcomeHeadline({
         ]
       : [
           label === null
-            ? gt`Set up your agents.`
-            : gt`Set up your agents on ${{ computer: label }}.`,
-          gt`Install, sign in, paste a code.`,
+            ? gt`Sign in to your AI.`
+            : gt`Sign in to your AI on ${{ computer: label }}.`,
+          gt`Use your work account. One is enough to start.`,
         ];
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -799,7 +804,7 @@ function AgentsSection({
         }
       />
       <div className="mt-10 border-t border-border/60">
-        <WelcomeSection title={gt`Agents`}>
+        <WelcomeSection title={gt`Your AI`}>
           {guided.map((provider) => (
             <SetupAgentRow
               key={provider.instanceId}

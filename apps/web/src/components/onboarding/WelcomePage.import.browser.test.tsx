@@ -447,7 +447,7 @@ it("leaves the Settings import with Back or Escape without importing or finishin
   expect(state.onDone).not.toHaveBeenCalled();
 });
 
-it("waits for a ready agent to start, and Start without an agent still finishes setup", async () => {
+it("waits for a ready agent to start, and Skip for now still finishes setup", async () => {
   using _now = setup();
   appAtomRegistry.set(state.providers as Atom.Writable<ReadonlyArray<ServerProvider>>, []);
   await using _screen = await mountWelcome();
@@ -456,7 +456,7 @@ it("waits for a ready agent to start, and Start without an agent still finishes 
   expect(pageText()).not.toContain("Find my projects");
   expect(state.scan).not.toHaveBeenCalled();
 
-  await click("Start without an agent");
+  await click("Skip for now");
   await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
   expect(state.createProject).not.toHaveBeenCalled();
 });
@@ -478,8 +478,8 @@ it("checks an agent again once its install command finishes in the setup termina
   ]);
   await using _screen = await mountWelcome();
   // An older server cannot install Claude Code itself, so its install step opens the terminal.
-  await vi.waitFor(() => button("Set up"));
-  await click("Set up");
+  await vi.waitFor(() => button("Install and sign in"));
+  await click("Install and sign in");
   await click("Open terminal");
   await vi.waitFor(() => expect(state.writeTerminal).toHaveBeenCalledOnce());
   const { terminalId } = state.openTerminal.mock.calls[0]![0].input;

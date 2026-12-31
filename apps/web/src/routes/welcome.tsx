@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 
 import { NoProjectsHero } from "../components/NoProjectsHero";
+import { CordonIntroStep } from "../components/onboarding/CordonIntroStep";
 import { DesktopSignInStep } from "../components/onboarding/DesktopSignInStep";
 import { WelcomePage } from "../components/onboarding/WelcomePage";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
@@ -74,32 +75,36 @@ function WelcomeRouteView() {
   const openNewThread = useNewThreadHandler();
   if (waitingForCatalog) return null;
   if (environmentId === null || !isWelcomeRoute || dismissed) return <NoProjectsHero />;
+  // A shortcut into one part of setup goes straight there.
+  const firstRun = !reviewProjects && !resumeAgents && setupInstanceId === undefined;
   return (
-    // Plain first-run setup only: a shortcut into one part of setup goes straight there.
-    <DesktopSignInStep enabled={!reviewProjects && !resumeAgents && setupInstanceId === undefined}>
-      <WelcomePage
-        key={environmentId}
-        environmentId={environmentId}
-        reviewProjects={reviewProjects}
-        setupInstanceId={setupForEnvironment}
-        onCancel={
-          reviewProjects
-            ? () => void navigate({ to: "/settings/projects", replace: true })
-            : resumeAgents && canGoBack
-              ? () => router.history.back()
-              : undefined
-        }
-        onDone={async (projectRef) => {
-          setDismissed(true);
-          if (projectRef !== undefined) {
-            await openNewThread(projectRef, { replace: true }).catch(() =>
-              navigate({ to: "/", replace: true }),
-            );
-            return;
+    <DesktopSignInStep enabled={firstRun}>
+      <CordonIntroStep enabled={firstRun} environmentId={environmentId}>
+        <WelcomePage
+          key={environmentId}
+          environmentId={environmentId}
+          firstRun={firstRun}
+          reviewProjects={reviewProjects}
+          setupInstanceId={setupForEnvironment}
+          onCancel={
+            reviewProjects
+              ? () => void navigate({ to: "/settings/projects", replace: true })
+              : resumeAgents && canGoBack
+                ? () => router.history.back()
+                : undefined
           }
-          await navigate({ to: "/", replace: true });
-        }}
-      />
+          onDone={async (projectRef) => {
+            setDismissed(true);
+            if (projectRef !== undefined) {
+              await openNewThread(projectRef, { replace: true }).catch(() =>
+                navigate({ to: "/", replace: true }),
+              );
+              return;
+            }
+            await navigate({ to: "/", replace: true });
+          }}
+        />
+      </CordonIntroStep>
     </DesktopSignInStep>
   );
 }
