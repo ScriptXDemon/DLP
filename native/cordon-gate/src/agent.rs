@@ -199,6 +199,13 @@ impl Agent {
         policy.other_ai
     }
 
+    /// Whether this process, named like the app, has Cordon's own check beside it.
+    pub fn is_app(&self, pid: u32) -> bool {
+        let Some(who) = crate::who::system::process(pid) else { return false };
+        let check = std::path::Path::new(&who.path).with_file_name("resources").join("resource-monitor").join("cordon-gate.exe");
+        is_check(&check.to_string_lossy(), &self.policy_for(&who.user))
+    }
+
     fn outside(&self, who: &Who, policy: &Policy, place: &str, app: &str) {
         let stopped = policy.other_ai == Mode::Block;
         if self.seen_recently(format!("outside|{stopped}|{}|{app}", who.user)) {
@@ -532,8 +539,13 @@ fn uses_ai(policy: &Policy, host: &str, req: &Request<Body>) -> bool {
     !SIGN_IN.is_match(path) && (*req.method() != Method::GET || wants_page(req))
 }
 
-/// Whether the caller is the check inside the Cordon app, by the hash of its program.
+/// Whether the caller is the check inside the Cordon app.
 fn is_cordon(who: &Who, policy: &Policy) -> bool {
+    who.process.eq_ignore_ascii_case("cordon-gate.exe") && is_check(&who.path, policy)
+}
+
+/// Whether this program is Cordon's own check, by its hash.
+fn is_check(path: &str, policy: &Policy) -> bool {
     static HASHES: LazyLock<Mutex<HashMap<(String, Option<std::time::SystemTime>), String>>> = LazyLock::new(Mutex::default);
     let hash = |path: &str| {
         let changed = std::fs::metadata(path).and_then(|file| file.modified()).ok();
@@ -545,11 +557,8 @@ fn is_cordon(who: &Who, policy: &Policy) -> bool {
         HASHES.lock().unwrap().insert(key, hash.clone());
         Some(hash)
     };
-    if !who.process.eq_ignore_ascii_case("cordon-gate.exe") {
-        return false;
-    }
     let own = std::env::current_exe().ok().and_then(|exe| hash(&exe.to_string_lossy()));
-    hash(&who.path).is_some_and(|caller| own.as_ref() == Some(&caller) || policy.app_versions.iter().any(|version| version.trim().eq_ignore_ascii_case(&caller)))
+    hash(path).is_some_and(|caller| own.as_ref() == Some(&caller) || policy.app_versions.iter().any(|version| version.trim().eq_ignore_ascii_case(&caller)))
 }
 
 fn token() -> String {

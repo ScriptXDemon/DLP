@@ -171,7 +171,7 @@ async fn watch_servers(agent: Arc<Agent>, only: Option<PathBuf>) {
             }
             *times += 1;
             let Some(who) = system::process(pid).filter(|who| !who.path.is_empty()) else { continue };
-            if only.as_ref().is_some_and(|folder| !Path::new(&who.path).starts_with(folder)) || RELAYS.iter().any(|name| who.process.eq_ignore_ascii_case(name)) || under_cordon(pid, &all) {
+            if only.as_ref().is_some_and(|folder| !Path::new(&who.path).starts_with(folder)) || RELAYS.iter().any(|name| who.process.eq_ignore_ascii_case(name)) || under_cordon(pid, &all, |app| agent.is_app(app)) {
                 continue;
             }
             let (agent, http) = (agent.clone(), http.clone());
@@ -186,12 +186,14 @@ async fn watch_servers(agent: Arc<Agent>, only: Option<PathBuf>) {
 }
 
 /// Whether `pid` runs under the Cordon app, which starts the same tools with its own check around them.
-/// shortcut: goes by the name `Cordon.exe`; a renamed parent keeps a tool alive but the agent still refuses its traffic
-fn under_cordon(pid: u32, all: &HashMap<u32, (u32, String)>) -> bool {
+/// `is_app` tells the app from another program with its name.
+/// shortcut: a copy of the whole app folder with another `Cordon.exe` keeps a tool alive, though its traffic is refused; sign the app to close that
+fn under_cordon(pid: u32, all: &HashMap<u32, (u32, String)>, is_app: impl Fn(u32) -> bool) -> bool {
     let mut at = pid;
     for _ in 0..32 {
         let Some((parent, name)) = all.get(&at) else { return false };
-        if name.eq_ignore_ascii_case("Cordon.exe") {
+        // Its own name says nothing about who started it.
+        if at != pid && name.eq_ignore_ascii_case("Cordon.exe") && is_app(at) {
             return true;
         }
         if *parent == at || *parent == 0 {
@@ -235,7 +237,7 @@ pub async fn watch(agent: Arc<Agent>, only: Option<PathBuf>) {
                 }
             };
             let name = program.map(|program| program.name).or_else(|| script(&who.process, &system::command_line(pid).unwrap_or_default()));
-            let Some(name) = name.filter(|_| !under_cordon(pid, &all)) else { continue };
+            let Some(name) = name.filter(|_| !under_cordon(pid, &all, |app| agent.is_app(app))) else { continue };
             // Looked at again next time, since the policy may turn stricter while it runs.
             seen.remove(&pid);
             if agent.outside_program(&who, name) == Mode::Block {
@@ -420,8 +422,10 @@ mod tests {
     #[test]
     fn leaves_what_the_app_started() {
         let all = HashMap::from([(1, (0, "explorer.exe".into())), (2, (1, "Cordon.exe".into())), (3, (2, "node.exe".into())), (4, (3, "claude.exe".into())), (5, (1, "claude.exe".into())), (6, (6, "odd.exe".into()))]);
-        assert!(under_cordon(4, &all));
-        assert!(!under_cordon(5, &all) && !under_cordon(6, &all) && !under_cordon(99, &all));
+        let under = |pid| under_cordon(pid, &all, |_| true);
+        assert!(under(4) && !under(5) && !under(6) && !under(99));
+        assert!(!under(2), "a renamed tool");
+        assert!(!under_cordon(4, &all, |_| false), "another program with the app's name");
     }
 
     #[cfg(windows)]

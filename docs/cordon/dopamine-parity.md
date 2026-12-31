@@ -24,7 +24,7 @@ Status: `done` (built and tested), `built` (built, not tested against the real s
 | Desktop AI apps and command-line tools | built | Claude, ChatGPT and Copilot desktop apps, Office add-ins |
 | File-sharing sites | tested with imitated uploads to Google Drive, OneDrive, Box, Dropbox and WeTransfer | the real sites while signed in |
 | Company-account control | refusing a signed-out ChatGPT request tested | needs business accounts at each service |
-| AI only in the Cordon app: other AI sites, services and programs refused | tested on a whole installed Windows 11 computer, with Chrome and Edge | a person signed in at the screen, Firefox |
+| AI only in the Cordon app: other AI sites, services and programs refused | tested on a whole installed Windows 11 computer, with Chrome, Edge, Firefox, the Cordon app beside it and an employee without administrator rights | a person signed in at the screen |
 | Refusing web connections around the agent | tested on a whole installed Windows 11 computer | |
 | AI, MCP and cloud app usage | tested | |
 | Process name, block page, approval page | tested | |
@@ -39,7 +39,7 @@ Status: `done` (built and tested), `built` (built, not tested against the real s
 | MCP server | tested | |
 | Data anonymization | tested | |
 | Anti-tamper password, turning off from the console, diagnostics | tested | |
-| Install, uninstall, silent install, Intune | built | changes the proxy and certificates of the laptop, so it needs a spare Windows computer |
+| Install, uninstall, silent install, Intune | silent install and uninstall tested on a whole Windows 11 computer | Intune |
 | Fail open or closed | built | same |
 | Signed updates | signature check tested | the swap on an installed laptop |
 | Site categories (59) and own categories | tested | |
