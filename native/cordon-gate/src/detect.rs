@@ -40,8 +40,30 @@ fn digits(value: &str) -> Vec<u8> {
     value.bytes().filter(u8::is_ascii_digit).map(|b| b - b'0').collect()
 }
 
-fn luhn(value: &str, _: &str, _: usize, _: usize) -> bool {
+/// The last `length` bytes before a value, in small letters.
+fn before(text: &str, start: usize, length: usize) -> String {
+    text[text.floor_char_boundary(start.saturating_sub(length))..start].to_lowercase()
+}
+
+/// Whole test numbers from the manuals of Stripe and the card brands. 4111... and 5555... are
+/// missing on purpose: people try Cordon out with them.
+const TEST_CARDS: [&str; 9] = ["4242424242424242", "4000000000000002", "4000056655665556", "5105105105105100", "378282246310005", "371449635398431", "6011111111111117", "30569309025904", "38520000023237"];
+
+/// One in ten numbers passes the checksum, so a length or grouping no card has needs a word beside it.
+fn luhn(value: &str, text: &str, start: usize, _: usize) -> bool {
+    static CARD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"card|karte|visa|maestro|amex|rupay|कार्ड").unwrap());
     let d = digits(value);
+    let usual_length = match d.first() {
+        Some(2) => d.len() == 16,
+        Some(3) => (14..=16).contains(&d.len()),
+        Some(4) => matches!(d.len(), 16 | 19),
+        _ => d.len() >= 16,
+    };
+    let groups: Vec<_> = value.split(|c: char| !c.is_ascii_digit()).filter(|group| !group.is_empty()).collect();
+    let usual = usual_length && groups[..groups.len() - 1].iter().all(|group| group.len() >= 4);
+    if TEST_CARDS.contains(&groups.concat().as_str()) || !(usual || CARD.is_match(&before(text, start, 40))) {
+        return false;
+    }
     if !(13..=19).contains(&d.len()) || !(2..=6).contains(&d[0]) || d.iter().all(|x| *x == d[0]) {
         return false;
     }
@@ -94,9 +116,14 @@ fn verhoeff(value: &str) -> bool {
 
 /// One in ten bare 12-digit identifiers passes the checksum, so those need a word beside them.
 fn aadhaar(value: &str, text: &str, start: usize, end: usize) -> bool {
-    let before = text[..start].chars().rev().take(30).collect::<Vec<_>>().into_iter().rev().collect::<String>();
-    let named = before.to_ascii_lowercase();
-    verhoeff(value) && (value.contains([' ', '-']) || named.contains("aadha") || named.contains("uid") || text[end..].starts_with(" (aadha"))
+    // Years and rows of a table have groups of four as well.
+    static ROW: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:20\d\d[ -]){2}20\d\d$").unwrap());
+    static NEXT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[ -]\d{4}\b").unwrap());
+    static LAST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b\d{4}[ -]$").unwrap());
+    let near = before(text, start, 30);
+    let named = near.contains("aadha") || near.contains("uid") || text[end..].starts_with(" (aadha");
+    let grouped = value.contains([' ', '-']) && !ROW.is_match(value) && !NEXT.is_match(&text[end..]) && !LAST.is_match(&near);
+    verhoeff(value) && (named || grouped)
 }
 
 fn iban(value: &str, _: &str, _: usize, _: usize) -> bool {
@@ -116,12 +143,21 @@ fn phone(value: &str, text: &str, start: usize, end: usize) -> bool {
     let glued = |c: Option<char>| c.is_some_and(|c| matches!(c, '-' | '_' | '/' | '.' | '=' | '#'));
     let after = text[end..].chars().next();
     let ends_sentence = after == Some('.') && !text[end + 1..].starts_with(|c: char| c.is_ascii_digit());
-    (10..=15).contains(&n) && !glued(text[..start].chars().next_back()) && (!glued(after) || ends_sentence)
+    // 555-01xx is kept free for films, and an order number is only its label away from a phone number.
+    static FILM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"555[ .-]01\d\d$").unwrap());
+    static ORDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:order|tracking|part|article|item|invoice|ticket|serial|batch) ?(?:no\.?|number|nr\.?|id|#):? ?$").unwrap());
+    let numbered = value.len() == 10 && ORDER.is_match(&before(text, start, 30));
+    !numbered && !FILM.is_match(value) && (10..=15).contains(&n) && !glued(text[..start].chars().next_back()) && (!glued(after) || ends_sentence)
 }
 
 fn secret_value(value: &str, _: &str, _: usize, _: usize) -> bool {
+    // What a message says about a password, a stand-in from a manual, or a variable named after it.
+    static NONE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^(?:(?:required|incorrect|invalid|wrong|expired|missing|changed|updated|correct)\W*|your[_-][\w-]+|[&*@](?:string|[\w.]*(?:password|passwd|pwd|secret|token|key))\W*)$").unwrap()
+    });
     let has = |f: fn(&char) -> bool| value.chars().any(|c| f(&c));
     !PLACEHOLDER.is_match(value)
+        && !NONE.is_match(value)
         && !value.contains(['(', '$', '<', '{', '`'])
         && !value.contains("process.env")
         && !value.contains("environ")
@@ -130,66 +166,148 @@ fn secret_value(value: &str, _: &str, _: usize, _: usize) -> bool {
         && has(char::is_ascii_alphabetic)
 }
 
-fn private_ip(value: &str, _: &str, _: usize, _: usize) -> bool {
-    value.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_private())
+fn access_key(value: &str, _: &str, _: usize, _: usize) -> bool {
+    // `sk-` also opens names of CSS classes, which hold no digit.
+    !value.to_ascii_lowercase().contains("xxxxx") && (!value.starts_with("sk-") || value.bytes().any(|b| b.is_ascii_digit()))
+}
+
+/// Code and manuals name the first line of a key without the key.
+fn private_key(value: &str, _: &str, _: usize, _: usize) -> bool {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^-----[A-Z ]+-----(?:["'`)]|\s*(?:\.\.\.|…|<))"#).unwrap());
+    static BODY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9+/]{40}").unwrap());
+    !NAMED.is_match(value) || BODY.is_match(value)
+}
+
+/// The login every manual and compose file prints, on a server that every reader has.
+fn real_login(value: &str, text: &str, _: usize, end: usize) -> bool {
+    static MANUAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:password|passwd|pass|pwd|secret|guest|postgres|root|admin|changeme)$").unwrap());
+    static ANYWHERE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^@(?:localhost|127\.0\.0\.1|host|db|database|postgres|mysql|redis|rabbitmq|mongo|(?:[\w-]+\.)*example\.(?:com|org|net))(?:[^\w.-]|$)").unwrap());
+    !value.contains(['$', '<', '{', '*']) && !PLACEHOLDER.is_match(value) && !(MANUAL.is_match(value) && ANYWHERE.is_match(&text[end..]))
+}
+
+fn private_ip(value: &str, text: &str, start: usize, end: usize) -> bool {
+    // The private ranges themselves, what home routers and Docker come with, and `Version=10.0.0.0`.
+    let everywhere = matches!(value, "192.168.0.1" | "192.168.1.1" | "172.17.0.1")
+        || [("10.0.0.0", "/8"), ("172.16.0.0", "/12"), ("192.168.0.0", "/16")].iter().any(|(ip, size)| value == *ip && text[end..].starts_with(size));
+    !everywhere && !before(text, start, 9).trim_end_matches([' ', '=', ':']).ends_with("version") && value.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_private())
+}
+
+fn internal_host(value: &str, _: &str, _: usize, _: usize) -> bool {
+    // Docker's and Google's own names, Java packages and fields in code.
+    static CODE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^(?:https?://)?(?:(?:host|gateway|kubernetes)\.docker\.internal|metadata\.google\.internal)\b|^(?:com|org|java|javax|jdk|sun|kotlin|android|androidx|self|this|window)\.[\w.]*internal$").unwrap()
+    });
+    !CODE.is_match(value)
 }
 
 fn unc_path(value: &str, text: &str, start: usize, _: usize) -> bool {
     let lower = value.to_ascii_lowercase();
     !lower.starts_with(r"\\wsl")
+        && !lower.starts_with(r"\\server\share")
         && !lower.starts_with(r"\\localhost")
         && text[..start].chars().next_back().is_none_or(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '(' | '`'))
 }
 
-fn person_email(value: &str, _: &str, _: usize, _: usize) -> bool {
+/// The author's line of a published open source file: `Copyright 2021 Name <mail>` right above such a
+/// licence, so that naming a licence somewhere else in a text excuses nothing.
+fn licence_header(text: &str, start: usize, end: usize) -> bool {
+    static AUTHOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|\n)\W*(?:copyright|spdx-filecopyrighttext:|©)\W*(?:c\W+)?\d{4}[\d, -]*[^\d<>@\n]+<$").unwrap());
+    static OPEN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"^>[^\n]*\n(?i:\W*(?:copyright|spdx-filecopyrighttext|©)[^\n]*\n|\W*\n)*[^\n]*?",
+            r"(?:\bMIT License\b|Apache License|This program is free software|GNU (?:Lesser |Affero )?General Public License|Mozilla Public License|Permission is hereby granted, free of charge|Redistribution and use in source and binary|SPDX-License-Identifier: ?(?:MIT|Apache|0?BSD|ISC|[AL]?GPL|MPL))",
+        )).unwrap()
+    });
+    let (from, to) = (text.floor_char_boundary(start.saturating_sub(120)), text.floor_char_boundary(end + 600));
+    AUTHOR.is_match(&text[from..start]) && OPEN.is_match(&text[end..to])
+}
+
+fn person_email(value: &str, text: &str, start: usize, end: usize) -> bool {
     let lower = value.to_ascii_lowercase();
     let (local, domain) = lower.split_once('@').unwrap_or(("", ""));
     // Addresses of a desk, not of a person.
     const DESKS: [&str; 24] = ["noreply", "no-reply", "git", "info", "contact", "hello", "press", "media", "news", "newsletter", "events", "jobs", "careers", "hr", "sales", "support", "help", "office", "security", "privacy", "legal", "admin", "webmaster", "postmaster"];
     !DESKS.contains(&local)
         && !domain.starts_with("example.")
+        && ![".example.com", ".example.org", ".example.net"].iter().any(|example| domain.ends_with(example))
         && !domain.starts_with("users.noreply.")
         && !matches!(domain, "test.com" | "localhost.localdomain")
-        // `icon@2x.png` and `package@1.2.3.tgz` are file names.
-        && !["png", "jpg", "jpeg", "svg", "webp", "gif", "tgz", "js", "ts"]
+        // `icon@2x.png` and `package@1.2.3.tgz` are file names, `user@1000.service` is a program.
+        && !["png", "jpg", "jpeg", "svg", "webp", "gif", "ico", "avif", "css", "tgz", "js", "ts", "service"]
             .contains(&domain.rsplit('.').next().unwrap_or(""))
+        && !licence_header(text, start, end)
+}
+
+/// The same for `name (at) acme (dot) com` and `name%40acme.com`.
+fn disguised_email(value: &str, text: &str, start: usize, end: usize) -> bool {
+    static AT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)%40| ?[\[(] ?at ?[\])] ?").unwrap());
+    static DOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i) ?[\[(] ?dot ?[\])] ?").unwrap());
+    person_email(&DOT.replace_all(&AT.replace(value, "@"), "."), text, start, end)
 }
 
 /// A label on this text, not a text about labels: a guide or a schema names several grades beside
 /// each other, and an old paper says that it was released.
-fn marking(_: &str, text: &str, start: usize, end: usize) -> bool {
+fn marking(value: &str, text: &str, start: usize, end: usize) -> bool {
     static GRADES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\W{0,3}(?:Public|Internal)\b|\b(?:PUBLIC|INTERNAL|CONFIDENTIAL|RESTRICTED|PROPRIETARY|(?:TOP )?SECRET|TLP: ?[A-Z]+(?:\+STRICT)?|(?:Highly )?Confidential|Restricted)\b").unwrap());
     static RELEASED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:declassified|downgraded to unclassified|released to the public|(?:cleared|approved) for public release)\b").unwrap());
-    let edge = |mut at: usize| {
-        while !text.is_char_boundary(at) {
-            at -= 1;
-        }
-        at
-    };
-    let around = &text[edge(start.saturating_sub(240))..edge((end + 240).min(text.len()))];
+    // Only this one word is excused, never a label elsewhere in the text.
+    static ASKED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?:\bthe (?:word|term|phrase)|\bwhat(?: is|'s| does)|\bwas bedeutet|\bdifference between(?: \S+ and)?) ?["'“„«‘`]?$"#).unwrap()
+    });
+    // `Class CONFIDENTIAL` is a label, a class for internal use only is a remark in code.
+    static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:function|method|class|constant|variable|hook|property|parameter|struct|macro)(?: is| are)? $").unwrap());
+    let remark = value.starts_with("for ") && CODE.is_match(&before(text, start, 60));
+    let around = &text[text.floor_char_boundary(start.saturating_sub(240))..text.floor_char_boundary(end + 240)];
     let named: std::collections::BTreeSet<_> = GRADES.find_iter(around).map(|grade| grade.as_str().trim_start_matches(|c: char| !c.is_alphanumeric()).to_uppercase()).collect();
-    let explained = text[end..].trim_start_matches(['*', '"', '\'', '”', '’', '`']).starts_with(" means");
-    named.len() < 3 && !explained && !RELEASED.is_match(&text[..edge(text.len().min(1500))])
+    let explained = text[end..].trim_start_matches(['*', '"', '\'', '”', '’', '`']).starts_with(" means") || ASKED.is_match(&before(text, start, 60));
+    named.len() < 3 && !explained && !remark && !RELEASED.is_match(&text[..text.floor_char_boundary(1500)])
 }
 
-fn near_finance_word(_: &str, text: &str, start: usize, end: usize) -> bool {
-    let mut from = start.saturating_sub(80);
-    while !text.is_char_boundary(from) {
-        from -= 1;
+/// A sum of money with a word of business beside it.
+fn own_figure(value: &str, text: &str, start: usize, end: usize) -> bool {
+    static COUNTED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^[ -](?:parameters?|params|tokens?|rows|records|samples|examples|images|pairs|packets?|people|inhabitants|users|downloads|requests|lines|words|pages|steps|years|times|km|miles)\b").unwrap()
+    });
+    // `$1` in SQL and awk.
+    static VARIABLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:[=(,<>{|+]|\b(?:print|limit|offset|like|between|and)) ?$").unwrap());
+    static FIRST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:[=(,<>{|+]|\b(?:print|limit|offset|like|between|and)) ?\$1(?:$|\s*[;)}|]|\s*\n|,\s| (?:and|or|limit|order|group|returning)\b)").unwrap());
+    let variable = || value.len() < 4 && value.starts_with('$') && VARIABLE.is_match(&before(text, start, 10)) && FIRST.is_match(text);
+    let counted = value.starts_with(|c: char| c.is_ascii_digit()) && COUNTED.is_match(&text[end..]);
+    if counted || digits(value).iter().all(|d| *d == 0) {
+        return false;
     }
-    let mut to = (end + 60).min(text.len());
-    while !text.is_char_boundary(to) {
-        to += 1;
-    }
-    FINANCE_WORD.is_match(&text[from..to])
+    // Starts earlier than it accepts, so that the first words of a phrase are seen.
+    let from = text.floor_char_boundary(start.saturating_sub(140));
+    let business = FINANCE_WORD.captures_iter(&text[from..text.ceil_char_boundary(end + 60)]).filter_map(|c| c.get(1)).any(|word| {
+        let at = from + word.start();
+        // In a job advert the money for courses comes last in a list, after the pay.
+        let perk = at >= end && word.as_str().eq_ignore_ascii_case("budget") && text[end..at].matches(", ").count() > 1;
+        at + 80 >= start && !perk
+    });
+    business && !variable()
 }
 
+/// The first group is empty for a phrase that only sounds like business: what a tender asks of
+/// bidders, or a loss that is not money.
 static FINANCE_WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(revenue|turnover|ebitda|profits?|loss(es)?|net income|sales figures?|salar(y|ies)|ctc|payroll|payslip|bonus|compensation|invoices?|budget|valuation|margins?|bank balance|account balance|cash ?flow|funding|acquisition|merger|contract value|deal|debt|loan|forecast|arr|mrr|payable|receivable|quarter|q[1-4]|fy ?\d{2,4})\b").unwrap()
+    Regex::new(concat!(
+        r"(?im)\bminimum (?:average )?(?:annual|yearly) (?:financial )?turnover\b|^\W*(?:\w{1,3}[.)] ?)?average (?:annual|yearly) (?:financial )?turnover\b",
+        r"|\b(?:should|must|shall) (?:have|show|prove)[\w ]{0,30} turnover of (?:at least|not less than|minimum)\b",
+        r"|\bunion budget\b|\b(?:training|validation|test|contrastive|entropy) loss(?:es)?\b|\bloss (?:function|curve)s?\b",
+        r"|\b(revenue|turnover|ebitda|profits?|loss(?:es)?|net income|sales figures?|salar(?:y|ies)|ctc|payroll|payslip|bonus|compensation|invoices?|budget|valuation|margins?|bank balance|account balance|cash ?flow|funding|acquisition|merger|contract value|deal|debt|loan|forecast|arr|mrr|payable|receivable|quarter|q[1-4]|fy ?\d{2,4})\b",
+    )).unwrap()
 });
 
 /// The form `redact` writes. A redacted text must scan clean.
 static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[A-Z_]+_[0-9A-F]{4}\]").unwrap());
+
+static DATE_OR_RANGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:(?:19|20)\d\d-[01]\d-[0-3]\d|\d{4} - \d{4})$").unwrap());
+
+/// Beginnings the UK never gives out, and `PN 123456A` for a part number.
+static NO_NINO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:BG|GB|KN|NK|NT|TN|ZZ|[PS]N \d{6})").unwrap());
+
+/// `10-year`, or German `ein 3D-gedrucktes`, where `ein` is no tax number.
+static COMPOUND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{1,4}[A-Z]?-[a-z-]+$").unwrap());
 
 static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     let rule = |category, label, regex: &str, group, accept| Rule {
@@ -200,33 +318,33 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         accept,
     };
     vec![
-        rule("credential", "Private key", r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\z)", 0, any),
-        rule("credential", "Access key", r"\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[0-9A-Za-z]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,})", 0, any),
+        rule("credential", "Private key", r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|\z)", 0, private_key),
+        rule("credential", "Access key", r"\b(?:(?:AKIA|ASIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{20,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[0-9A-Za-z]{16,}|SG\.[\w-]{16,}\.[\w-]{16,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,})", 0, access_key),
         rule("credential", "Signed token", r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}", 0, any),
-        rule("credential", "Login in a connection string", r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:([^\s:/@]{3,})@[^\s/]+", 1, |v, _, _, _| !v.contains(['$', '<', '{', '*']) && !PLACEHOLDER.is_match(v)),
+        rule("credential", "Login in a connection string", r"\b[a-z][a-z0-9+.-]*://[^\s:/@]+:([^\s:/@]{3,})@[^\s/]+", 1, real_login),
         rule("credential", "Password or key", r#"(?i)(?:password|passwd|passcode|pwd|secret|api[_ -]?key|access[_ -]?key|access[_ -]?token|auth[_ -]?token|client[_ -]?secret)["']?\s*(?::|=|\bis\b)+\s*["']?([^\s"',;]{6,})"#, 1, secret_value),
         rule("payment_card", "Card number", r"\b\d(?:[ -]?\d){12,18}\b", 0, luhn),
         rule("payment_card", "Card number", r"\b\d{4}(?:(?:[ ._-]|\r?\n){1,2}\d{4}){3}\b", 0, |v, t, a, b| v.lines().count() < 3 && luhn(v, t, a, b)),
         rule("bank_account", "IBAN", r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b", 0, iban),
-        rule("bank_account", "IFSC code", r"\b[A-Z]{4}0[A-Z0-9]{6}\b", 0, |v, _, _, _| v[5..].bytes().any(|b| b.is_ascii_digit())),
-        rule("bank_account", "Bank account number", r"(?i)\b(?:account|a/c|acct|routing|sort code|swift|bic)\s*(?:number|no\.?|num|#)?\s*(?::|=|-|\bis\b)?\s*(\d[\d -]{6,20}\d)\b", 1, any),
+        rule("bank_account", "IFSC code", r"\b[A-Z]{4}0[A-Z0-9]{6}\b", 0, |v, t, a, _| v[5..].bytes().any(|b| b.is_ascii_digit()) && (!matches!(v.as_bytes()[3], b'U' | b'J' | b'Z') || before(t, a, 20).contains("ifsc"))),
+        rule("bank_account", "Bank account number", r"(?i)\b(?:account|a/c|acct|routing|sort code|swift|bic)\s*(?:number|no\.?|num|#)?\s*(?::|=|-|\bis\b)?\s*(\d[\d -]{6,20}\d)\b", 1, |v, _, _, _| !DATE_OR_RANGE.is_match(v)),
         rule("bank_account", "UPI address", r"(?i)\b[a-z0-9._-]{3,}@(?:ok(?:hdfcbank|icici|sbi|axis)|ybl|ibl|axl|apl|upi|paytm|ptsbi|pthdfc|ptaxis|ptyes)\b", 0, any),
-        rule("government_id", "UK National Insurance number", r"\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b", 0, any),
+        rule("government_id", "UK National Insurance number", r"\b[A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z] ?\d{2} ?\d{2} ?\d{2} ?[A-D]\b", 0, |v, _, _, _| !NO_NINO.is_match(v)),
         rule("government_id", "US Social Security number", r"\b(\d{3})-(\d{2})-(\d{4})\b", 0, |v, _, _, _| !v.starts_with("000") && !v.starts_with("666") && !v.starts_with('9') && !v[4..].starts_with("00") && !v.ends_with("0000")),
         rule("government_id", "Aadhaar number", r"\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b", 0, aadhaar),
         rule("government_id", "GSTIN", r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b", 0, any),
         rule("government_id", "PAN", r"\b[A-Z]{3}[ABCFGHLJPT][A-Z]\d{4}[A-Z]\b", 0, any),
-        rule("government_id", "Passport or licence number", r"(?i)\b(?:passport|driving licen[cs]e|driver'?s licen[cs]e|national id|tax id|ein|tin)\s*(?:number|no\.?|#)?\s*(?::|=|\bis\b)?\s*([A-Z]{0,3}\d[A-Z0-9-]{5,14})\b", 1, any),
+        rule("government_id", "Passport or licence number", r"(?i)\b(?:passport|driving licen[cs]e|driver'?s licen[cs]e|national id|tax id|ein|tin)\s*(?:number|no\.?|#)?\s*(?::|=|\bis\b)?\s*([A-Z]{0,3}\d[A-Z0-9-]{5,14})\b", 1, |v, _, _, _| !COMPOUND.is_match(v)),
         rule("email", "Email address", r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b", 0, person_email),
-        rule("email", "Email address", r"(?i)\b[a-z0-9._+-]+(?:%40| ?[\[(] ?at ?[\])] ?)[a-z0-9-]+(?:(?:\.| ?[\[(] ?dot ?[\])] ?)[a-z0-9-]+)+", 0, any),
+        rule("email", "Email address", r"(?i)\b[a-z0-9._+-]+(?:%40| ?[\[(] ?at ?[\])] ?)[a-z0-9-]+(?:(?:\.| ?[\[(] ?dot ?[\])] ?)[a-z0-9-]+)+", 0, disguised_email),
         rule("phone", "Phone number", r"\+\d{1,3}[ .-]?(?:\(\d{1,4}\)[ .-]?)?\d{2,5}(?:[ .-]?\d{2,5}){1,3}\b", 0, phone),
-        rule("phone", "Phone number", r"(?:\(\d{3}\) ?|\b\d{3}[ .-])\d{3}[ .-]\d{4}\b", 0, phone),
+        rule("phone", "Phone number", r"(?:\([02-9]\d{2}\) ?|\b[02-9]\d{2}[ .-])\d{3}[ .-]\d{4}\b", 0, phone),
         rule("phone", "Phone number", r"\b0?[6-9]\d{4}[ -]?\d{5}\b", 0, phone),
         rule("internal_system", "Private network address", r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", 0, private_ip),
-        rule("internal_system", "Internal host", r"(?i)\bhttps?://[a-z0-9.-]+\.(?:internal|corp|intranet|lan|local|intra)\b(?::\d+)?(?:/[^\s\x22'<>)]*)?", 0, any),
-        rule("internal_system", "Internal host", r"(?i)\b(?:[a-z0-9-]+\.){2,}(?:internal|corp|intranet|lan|intra)\b", 0, any),
+        rule("internal_system", "Internal host", r"(?i)\bhttps?://[a-z0-9.-]+\.(?:internal|corp|intranet|lan|local|intra)\b(?::\d+)?(?:/[^\s\x22'<>)]*)?", 0, internal_host),
+        rule("internal_system", "Internal host", r"(?i)\b(?:[a-z0-9-]+\.){2,}(?:internal|corp|intranet|lan|intra)\b", 0, internal_host),
         rule("internal_system", "Network share", r"\\\\[A-Za-z0-9._-]{2,}\\[A-Za-z0-9$._-]{2,}(?:\\[^\s\x22'<>|]*)?", 0, unc_path),
-        rule("financial", "Financial figure", r"(?i)(?:(?:[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp)) ?\d[\d,]*(?:\.\d+)?(?: ?(?:k|m|mn|bn|b|cr|crores?|lakhs?|lacs?|million|billion|thousand))?\b|\b\d[\d,]*(?:\.\d+)? ?(?:crores?|lakhs?|million|billion|usd|inr|eur|gbp|dollars|rupees|euros)\b)", 0, near_finance_word),
+        rule("financial", "Financial figure", r"(?i)(?:(?:[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp)) ?\d[\d,]*(?:\.\d+)?(?: ?(?:k|m|mn|bn|b|cr|crores?|lakhs?|lacs?|million|billion|thousand))?\b|\b\d[\d,]*(?:\.\d+)? ?(?:crores?|lakhs?|million|billion|usd|inr|eur|gbp|dollars|rupees|euros)\b)", 0, own_figure),
         rule("confidential_marking", "Marked confidential", r"\bCONFIDENTIAL\b|(?i:\b(?:strictly|highly|company|private (?:and|&)|proprietary (?:and|&)) confidential\b|\b(?:for )?internal use only\b|\bnot for (?:external |public )?(?:distribution|circulation|release)\b|\bclassification: ?(?:confidential|restricted|internal|secret)\b|\btrade secret of\b)", 0, marking),
         // Grades and legends of governments, defence, lawyers and companies, wherever they stand.
         rule("confidential_marking", "Marked confidential", r"(?i)\bCUI//[A-Z]|\bcontrolled unclassified information\b|\bdistribution statement [b-f]\b|\bsubject to (?:the )?(?:ITAR\b|EAR\b|international traffic in arms|export administration)|\bSCOMET[ -]controlled\b|\bITAR[ -](?:controlled|restricted)\b|\b(?:NATO|EU|UE) (?:restricted|confidential|secret)\b|\bcosmic top secret\b|\brestreint UE\b|\bdiffusion restreinte\b|\bnur für den dienstgebrauch\b|\bofficial[ -]sensitive\b|\bfor official use only\b|\bTLP: ?(?:RED|AMBER)\b|\battorney[ -]client privileged?\b|\battorney work product\b|\blegally privileged\b|\b(?:commercial|staff)[ -]in[ -]confidence\b|\bLicenseRef-[\w-]*Proprietary\b|\bcontains trade secrets?\b|(?:\b|_)(?:strictly|private)[ _-](?:private|confidential)(?:\b|_)|\b(?:board|insiders?|team|management|committee)[ -](?:list )?(?:eyes )?only\b|\b[A-Z]{2,} eyes only\b", 0, marking),
@@ -575,6 +693,13 @@ mod tests {
             ("pay priya@okhdfcbank", "bank_account"),
             ("NI AB 12 34 56 C", "government_id"),
             ("priya.shah (at) acme (dot) in", "email"),
+            ("card in pairs 41 11 11 11 11 11 11 11", "payment_card"),
+            ("postgres://postgres:postgres@pay-1/live", "credential"),
+            ("/* Copyright (c) 2026 Acme <priya@acme.in>\n * All rights reserved. */", "email"),
+            ("Copyright (c) 2026 Acme <priya@acme.in>\nint gain = 4;\nMIT License", "email"),
+            ("our average annual turnover is Rs 45 crore", "financial"),
+            ("we spent 4.2 million EUR of the budget", "financial"),
+            ("Class CONFIDENTIAL\nReport. What does the word CONFIDENTIAL mean here?", "confidential_marking"),
         ] {
             assert_eq!(categories(text), [expected], "{text}");
         }
@@ -607,6 +732,23 @@ mod tests {
             "the subproject falconry club",
             "Привет, как дела? Это обычный текст.",
             "timestamp 1767052800 and 1767052800123",
+            "Stripe test card 4242 4242 4242 4242",
+            "NSN 5985-01-412-7705 and EAN 4006381333908",
+            "rainfall 2023 2024 2025 2026",
+            "sk-loading-spinner-container-large",
+            "text.startswith(\"-----BEGIN PRIVATE KEY-----\")",
+            "postgres://user:password@localhost:5432/app",
+            "The password is required! Password: &cfg.Password, password = @password",
+            "at org.junit.internal.runners.Invoke, http://host.docker.internal:80",
+            "Version=10.0.0.0 and the range 10.0.0.0/8",
+            "# Copyright 2021 Jo Pell <jo@pell.dev>\n# SPDX-License-Identifier: MIT",
+            "What does the word CONFIDENTIAL mean?",
+            "This function is for internal use only.",
+            "SELECT * FROM invoices WHERE id = $1 AND quarter = $2",
+            "Cost Rs 3 crore.\na) Average annual turnover of Rs 1 crore\nb) Minimum average annual turnover of Rs 1 crore",
+            "85,000 EUR a year, 30 days off, shares, a budget for conferences",
+            "7 billion parameters and a training loss of 1.9",
+            "ein 3D-gedrucktes Modell",
         ] {
             assert_eq!(categories(text), Vec::<String>::new(), "{text}");
         }
