@@ -51,7 +51,7 @@ const PROGRAMS: &[Program] = &[
     program("Cherry Studio", &["cherry studio"], &["cherry studio"], &[]),
     program("Chatbox", &["chatbox"], &["chatbox"], &[]),
     program("KoboldCpp", &["koboldcpp"], &["koboldcpp"], &[]),
-    program("llama.cpp", &["llama-server", "llama-cli", "llama-run", "llamafile"], &[], &[]),
+    program("llama.cpp", &["llama-server", "llama-cli", "llama-run", "llamafile", "com.docker.llama-server"], &[], &[]),
 ];
 
 /// What a file says about itself.
@@ -97,8 +97,11 @@ fn script(file: &str, command: &str) -> Option<&'static str> {
     if !RUNNERS.contains(&file.strip_suffix(".exe").unwrap_or(&file)) {
         return None;
     }
+    started_with(arguments(command).into_iter().skip(1))
+}
+
+fn started_with(mut words: impl Iterator<Item = String>) -> Option<&'static str> {
     // Only the script itself counts, so an editor or `npm install` that names such a tool goes on.
-    let mut words = arguments(command).into_iter().skip(1);
     while let Some(word) = words.next() {
         if word == "-m" {
             let module = words.next()?;
@@ -110,6 +113,24 @@ fn script(file: &str, command: &str) -> Option<&'static str> {
         }
     }
     None
+}
+
+/// The AI tool behind a command in Linux, where files say nothing about who made them.
+pub fn linux_tool<'a>(words: impl Iterator<Item = &'a str>) -> Option<&'static str> {
+    let named = |word: &str| {
+        let file = word.rsplit('/').next().unwrap_or(word);
+        // `zed` is also the event service of the ZFS file system.
+        identify(file, &Label::default()).map(|program| program.name).filter(|name| *name != "Zed").or_else(|| MODULES.iter().find(|(name, _)| *name == file).map(|(_, tool)| *tool))
+    };
+    let words: Vec<String> = words.map(str::to_lowercase).collect();
+    let first = words.first()?;
+    // `python3.12` runs scripts as `python` does.
+    let runner = first.rsplit('/').next()?.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    if !RUNNERS.contains(&runner) {
+        return named(first);
+    }
+    // A script is often a link in a folder of programs, such as `/usr/bin/gemini`.
+    started_with(words.iter().skip(1).cloned()).or_else(|| words[1..].iter().find(|word| !word.starts_with('-')).filter(|_| !words.contains(&"-m".into())).and_then(|word| named(word)))
 }
 
 /// The words of a command in lower case, without their quotes.
@@ -148,8 +169,8 @@ async fn offers_models(http: &reqwest::Client, at: SocketAddr) -> bool {
 /// When to ask, in seconds after a program began to listen. A large model takes a while to load.
 const ASK_AFTER: [u64; 4] = [0, 10, 60, 300];
 /// These pass connections on for others, and ending them would end much more than a model.
-/// shortcut: a model in Docker or WSL goes on, end its container once a company asks for it
-const RELAYS: &[&str] = &["com.docker.backend.exe", "wslrelay.exe", "svchost.exe"];
+/// shortcut: a model in WSL is ended by its name only (see `linux.rs`), so a renamed one goes on
+const RELAYS: &[&str] = &["wslrelay.exe", "svchost.exe"];
 
 /// Ends unknown programs that offer AI models on this computer, except the model Cordon checks with.
 async fn watch_servers(agent: Arc<Agent>, only: Option<PathBuf>) {
@@ -177,7 +198,20 @@ async fn watch_servers(agent: Arc<Agent>, only: Option<PathBuf>) {
             let (agent, http) = (agent.clone(), http.clone());
             tokio::spawn(async move {
                 // The number may belong to another program by the time the answer is here.
-                if offers_models(&http, at).await && system::process(pid).as_ref() == Some(&who) && agent.outside_program(&who, "Local AI model") == Mode::Block {
+                if !offers_models(&http, at).await || system::process(pid).as_ref() != Some(&who) {
+                    return;
+                }
+                // Docker answers for its containers, and only the one with the model has to go.
+                #[cfg(windows)]
+                if who.process.eq_ignore_ascii_case(crate::linux::DOCKER) {
+                    if let Some(id) = crate::linux::container_at(at.port()).await
+                        && agent.outside_program(&who, "Local AI model in Docker") == Mode::Block
+                    {
+                        crate::linux::stop_container(&id).await;
+                    }
+                    return;
+                }
+                if agent.outside_program(&who, "Local AI model") == Mode::Block {
                     system::end(pid);
                 }
             });
@@ -248,7 +282,7 @@ pub async fn watch(agent: Arc<Agent>, only: Option<PathBuf>) {
 }
 
 #[cfg(windows)]
-mod system {
+pub mod system {
     use super::Label;
     pub use crate::who::system::{command_line, listeners, process};
     use crate::who::system::Closing;
@@ -400,6 +434,25 @@ mod tests {
         assert_eq!(script("code.exe", r"code C:\x\@google\gemini-cli\readme.md"), None);
         assert_eq!(script("python.exe", "python -m aiderlike"), None);
         assert_eq!(script("node.exe", ""), None);
+    }
+
+    #[test]
+    fn knows_ai_tools_in_linux() {
+        let tool = |command: &str| linux_tool(command.split(' '));
+        for (command, name) in [
+            ("/usr/local/bin/ollama serve", "Ollama"),
+            ("claude --resume", "Claude"),
+            ("node /usr/lib/node_modules/@openai/codex/bin/codex.js", "Codex"),
+            ("/usr/bin/node /usr/bin/gemini -p hello", "Gemini"),
+            ("/opt/venv/bin/python3.12 -m vllm.entrypoints.openai.api_server --port 8000", "vLLM"),
+            ("/home/a/.venv/bin/python /home/a/.venv/bin/vllm serve", "vLLM"),
+            ("/app/llama-server -m model.gguf", "llama.cpp"),
+        ] {
+            assert_eq!(tool(command), Some(name), "{command}");
+        }
+        for command in ["npm install @openai/codex", "node /app/server.js", "python3 -m http.server", "python3 -m pytest /src/ollama", "vim /etc/ollama", "/sbin/zed -F", "ssh -L 11434:127.0.0.1:11434 host", "bash", ""] {
+            assert_eq!(tool(command), None, "{command}");
+        }
     }
 
     #[test]

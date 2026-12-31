@@ -126,6 +126,7 @@ pub async fn run(dir: PathBuf, port: Option<u16>, programs_in: Option<PathBuf>) 
     }
     #[cfg(windows)]
     if install::is_installed() {
+        tokio::spawn(crate::linux::watch_docker(agent.clone()));
         tokio::spawn(close_direct(agent.clone(), dir.clone()));
     }
     println!("{}", json!({ "port": port, "caPath": own }));
@@ -160,8 +161,16 @@ pub async fn run(dir: PathBuf, port: Option<u16>, programs_in: Option<PathBuf>) 
 #[cfg(windows)]
 async fn close_direct(agent: Arc<Agent>, dir: PathBuf) {
     let mut now: Option<(Vec<String>, crate::direct::Closed)> = None;
+    let mut linux = None;
     loop {
         let wanted = agent.blocks_direct();
+        if linux != Some(wanted) {
+            let folder = dir.clone();
+            if let Ok(Err(error)) = tokio::task::spawn_blocking(move || install::close_linux(&folder, wanted)).await {
+                let _ = std::fs::write(dir.join("last-error.txt"), &error);
+            }
+            linux = Some(wanted);
+        }
         if wanted != now.is_some() {
             now = None;
             if wanted {

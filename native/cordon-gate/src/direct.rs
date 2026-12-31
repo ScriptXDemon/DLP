@@ -103,6 +103,17 @@ pub fn close(allowed: &[String]) -> Result<Closed, String> {
                     result = result.and_then(|()| add(layer, 10, true, &mut [condition(FWPM_CONDITION_IP_REMOTE_ADDRESS, FWP_MATCH_EQUAL, FWP_V6_ADDR_MASK, value)]));
                 }
             }
+            // VMware's shared network is a Windows service, which the rule for people's programs lets through.
+            let mut app: *mut FWP_BYTE_BLOB = std::ptr::null_mut();
+            if FwpmGetAppIdFromFileName0(&HSTRING::from(r"C:\Windows\SysWOW64\vmnat.exe"), &mut app) == 0 {
+                for port in PORTS {
+                    let (mut at, mut value) = (FWP_CONDITION_VALUE0::default(), FWP_CONDITION_VALUE0::default());
+                    at.Anonymous.uint16 = port;
+                    value.Anonymous.byteBlob = app;
+                    result = result.and_then(|()| add(layer, 1, false, &mut [condition(FWPM_CONDITION_IP_REMOTE_PORT, FWP_MATCH_EQUAL, FWP_UINT16, at), condition(FWPM_CONDITION_ALE_APP_ID, FWP_MATCH_EQUAL, FWP_BYTE_BLOB_TYPE, value)]));
+                }
+                FwpmFreeMemory0((&raw mut app).cast());
+            }
             for path in std::iter::once(&own).chain(allowed) {
                 let mut app: *mut FWP_BYTE_BLOB = std::ptr::null_mut();
                 if FwpmGetAppIdFromFileName0(&HSTRING::from(path.as_str()), &mut app) != 0 {

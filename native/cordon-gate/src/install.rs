@@ -139,6 +139,62 @@ fn uninstall_steps() -> Vec<Step> {
     steps
 }
 
+const WSL: &str = r"HKLM\SOFTWARE\Policies\WSL";
+/// The new WSL only, which obeys the rest; its firewall cannot be turned off; and it shares this laptop's network,
+/// so that Windows' proxy setting, the agent, holds in it as well.
+/// The firewall rules do not hold in Windows Sandbox, so that gets no network.
+const LINUX_VALUES: [(&str, &str, &str); 5] = [
+    (WSL, "AllowInboxWSL", "0"),
+    (WSL, "AllowFirewallUserSetting", "0"),
+    (WSL, "AllowNetworkingModeUserSetting", "0"),
+    (WSL, "DefaultNetworkingMode", "3"),
+    (r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Sandbox", "AllowNetworking", "0"),
+];
+const LINUX_SET: &str = "linux-set.json";
+/// What puts a VirtualBox or VMware machine on the network beside Windows. Their other mode goes through a program.
+const BRIDGES: &str = "-Name * -ComponentID oracle_VBoxNetLwf,vmware_bridge -ErrorAction SilentlyContinue";
+/// The internet: everything but loopback, company networks and link-local addresses, as in `direct.rs`.
+const OUTSIDE: &str = "'0.0.0.0-9.255.255.255','11.0.0.0-126.255.255.255','128.0.0.0-169.253.255.255','169.255.0.0-172.15.255.255','172.32.0.0-192.167.255.255','192.169.0.0-255.255.255.255','::2-fbff:ffff:ffff:ffff:ffff:ffff:ffff:ffff','fe00::-fe7f:ffff:ffff:ffff:ffff:ffff:ffff:ffff','fec0::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'";
+
+fn powershell(script: &str) -> Result<String, String> {
+    perform(&step(&[r"WindowsPowerShell\v1.0\powershell", "-NoProfile", "-NonInteractive", "-Command", script]))
+}
+
+/// Closes the web to WSL and other virtual machines, whose traffic passes no Windows program and so no filter of
+/// `direct.rs`. Windows keeps the rules when the agent is gone, so they are taken back here.
+pub fn close_linux(dir: &Path, closed: bool) -> Result<(), String> {
+    let kept = dir.join(LINUX_SET);
+    let mut ours: Vec<(String, String)> = read_json(&kept).unwrap_or_default();
+    if !closed {
+        if !kept.exists() {
+            return Ok(());
+        }
+        powershell(&format!("Remove-NetFirewallHyperVRule -Name Cordon-TCP,Cordon-UDP -ErrorAction SilentlyContinue; Enable-NetAdapterBinding {BRIDGES}; exit 0"))?;
+        ours.iter().for_each(|(key, name)| drop(perform(&remove(key, name))));
+        return std::fs::remove_file(&kept).map_err(|e| e.to_string());
+    }
+    // Written first, so that a stop halfway is taken back as well.
+    crate::service::write_json(&kept, &ours)?;
+    let mut set = |key: &str, name: &str, value: &str| {
+        // What the company set itself stays.
+        if ours.iter().any(|own| own.0 == key && own.1 == name) || perform(&step(&["reg", "query", key, "/v", name])).is_ok() {
+            return Ok(());
+        }
+        ours.push((key.into(), name.into()));
+        crate::service::write_json(&kept, &ours)?;
+        perform(&number(key, name, value)).map(drop)
+    };
+    for (key, name, value) in LINUX_VALUES {
+        set(key, name, value)?;
+    }
+    let rules = format!(
+        "$ErrorActionPreference='Stop'; Disable-NetAdapterBinding {BRIDGES}; Remove-NetFirewallHyperVRule -Name Cordon-TCP,Cordon-UDP -ErrorAction SilentlyContinue; \
+         foreach ($p in 'TCP','UDP') {{ New-NetFirewallHyperVRule -Name Cordon-$p -DisplayName 'Cordon: web only through the agent' -Direction Outbound -Action Block -Protocol $p -RemotePorts 80,443 -RemoteAddresses {OUTSIDE} | Out-Null }}"
+    );
+    // A Windows without this firewall cannot close WSL's web, so there WSL itself is closed.
+    powershell(&rules).map(drop).or_else(|error| set(WSL, "AllowWSL", "0").and(Err(error)))
+}
+
 /// By full path, since this runs with every right and must not pick up a planted program.
 fn perform(step: &Step) -> Result<String, String> {
     let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join("System32");
@@ -234,6 +290,7 @@ pub async fn uninstall(args: &[String]) -> Result<(), String> {
     }
     perform(&step(&["net", "session"])).map_err(|_| "Run this as an administrator.")?;
     crate::service::leave(&dir).await;
+    let _ = close_linux(&dir, false);
     // Every step runs, whatever the ones before it did. Most errors mean it was already gone.
     uninstall_steps().iter().for_each(|step| drop(perform(step)));
     std::thread::sleep(std::time::Duration::from_secs(2));
@@ -398,6 +455,8 @@ pub mod system {
                 |host, text| drop(sender.send(serde_json::json!({ "host": host, "text": text }))),
             );
         });
+        // Asking takes longer than the notices may.
+        tokio::spawn(crate::linux::watch_wsl(http.clone()));
         let own = http.clone();
         tokio::spawn(async move {
             while let Some(copy) = copies.recv().await {

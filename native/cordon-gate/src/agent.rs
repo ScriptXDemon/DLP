@@ -168,12 +168,15 @@ impl Agent {
         !self.disabled.load(Ordering::Relaxed) && policies.users.values().chain([&policies.default]).any(|p| p.other_ai != Mode::Off)
     }
 
-    /// Whether the company's own checking model answers at this port of this computer.
-    pub fn checks_with(&self, port: u16) -> bool {
+    /// Ports of this computer at which the company's own checking model answers.
+    pub fn local_checks(&self) -> Vec<u16> {
         let policies = self.policies.read().unwrap();
-        policies.users.values().chain([&policies.default]).filter(|p| p.ai.enabled).flat_map(|p| p.ai.url.split(',')).any(|url| {
-            reqwest::Url::parse(url.trim()).is_ok_and(|url| url.port_or_known_default() == Some(port) && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
-        })
+        let urls = policies.users.values().chain([&policies.default]).filter(|p| p.ai.enabled).flat_map(|p| p.ai.url.split(',')).filter_map(|url| reqwest::Url::parse(url.trim()).ok());
+        urls.filter(|url| matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))).filter_map(|url| url.port_or_known_default()).collect()
+    }
+
+    pub fn checks_with(&self, port: u16) -> bool {
+        self.local_checks().contains(&port)
     }
 
     pub fn blocks_direct(&self) -> bool {
@@ -436,6 +439,11 @@ impl Agent {
                     self.learn(who, host.into(), format!("Text copied from {host}"), text, "Copied from a company site");
                 }
                 answer(StatusCode::OK, "application/json", "{}".into())
+            }
+            #[cfg(windows)]
+            (&Method::POST, ["linux"]) if req.headers().contains_key("x-cordon") && is_check(&who.path, &policy) => {
+                let body = Limited::new(req.into_body(), MAX_TEXT).collect().await.map(|body| body.to_bytes()).unwrap_or_default();
+                answer(StatusCode::OK, "application/json", json!(crate::linux::to_end(self, who, &String::from_utf8_lossy(&body))).to_string())
             }
             (&Method::GET, ["notice", token]) => {
                 let notices = self.notices.lock().unwrap();

@@ -33,7 +33,7 @@ const AI_HOSTS: &[&str] = &[
     "api.x.ai", ".grok.com", "openrouter.ai", ".openrouter.ai", "opencode.ai", ".opencode.ai", "models.dev",
     ".cursor.sh", ".cursor.com", "api.mistral.ai", "api.deepseek.com", "api.groq.com", "api.together.xyz", "api.fireworks.ai",
     "api.perplexity.ai", "api.cohere.com", "api.cerebras.ai", "api.moonshot.ai", "api.z.ai", ".minimax.io", "dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com",
-    "router.huggingface.co", "api-inference.huggingface.co", "ai-gateway.vercel.sh", "gateway.ai.cloudflare.com", "integrate.api.nvidia.com",
+    "router.huggingface.co", "api-inference.huggingface.co", "ai-gateway.vercel.sh", "gateway.ai.cloudflare.com", "integrate.api.nvidia.com", "ai-backend-service.docker.com",
     ".meta.ai", "api.llama.com",
 ];
 

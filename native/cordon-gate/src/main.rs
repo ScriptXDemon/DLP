@@ -11,6 +11,8 @@ mod direct;
 mod engine;
 mod extract;
 mod install;
+#[cfg(windows)]
+mod linux;
 mod malware;
 mod origin;
 mod policy;

@@ -52,6 +52,7 @@ pub const APPS: &[App] = &[
     app("character", "Character.AI", Kind::Ai, &["character.ai", "*.character.ai"]),
     app("you", "You.com", Kind::Ai, &["you.com", "*.you.com"]),
     app("lmarena", "LMArena", Kind::Ai, &["lmarena.ai", "*.lmarena.ai"]),
+    app("docker-ai", "Docker AI", Kind::Ai, &["ai-backend-service.docker.com"]),
     app("openrouter", "OpenRouter", Kind::Ai, &["openrouter.ai", "*.openrouter.ai"]),
     app("google-drive", "Google Drive", Kind::Files, &["drive.google.com", "docs.google.com", "clients6.google.com/upload", "*.clients6.google.com/upload", "www.googleapis.com/upload/drive", "content.googleapis.com/upload", "drivefrontend-pa.clients6.google.com"]),
     app("onedrive", "OneDrive and SharePoint", Kind::Files, &["onedrive.live.com", "api.onedrive.com", "*.sharepoint.com", "*.1drv.com", "*.1drv.ms", "*.files.1drv.com", "my.microsoftpersonalcontent.com", "*.svc.ms", "graph.microsoft.com"]),

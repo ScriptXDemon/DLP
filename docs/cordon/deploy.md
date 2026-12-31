@@ -42,9 +42,21 @@ In the console, open the base policy and set **AI outside Cordon** to Block. Sta
 - AI sites and AI services are refused in every browser and program. Signing in still works, because the tools inside Cordon sign in through the browser.
 - AI programs such as Claude Code, Codex, Cursor, Antigravity, T3 Code and Ollama are ended within a few seconds, also when the file was renamed. The same tools keep running inside Cordon.
 - AI tools that run inside Node.js or Python, such as Gemini CLI, are ended too.
-- Any other program that offers AI models to this computer is ended, whatever its name is. To find it, the agent asks each program that waits for connections for `/v1/models`. A model in Docker or WSL is not ended.
+- Any other program that offers AI models to this computer is ended, whatever its name is. To find it, the agent asks each program that waits for connections for `/v1/models`. If the model runs in a Docker container, that container is stopped and the others go on.
 - A program your company needs goes under **Never opened**. If you run the checking model on laptops with a known program, add that there too, such as `ollama.exe`. An unknown program at the address of the checking model is left alone.
 - **Refuse web connections that go around the laptop agent** also stops programs that ignore the Windows proxy. The agent recognizes the check inside the Cordon app by its hash. When the app has another version than the agent, add the hash of its `cordon-gate.exe` to the allowed versions first, or the app loses its connection.
+
+### Docker, WSL and virtual machines
+
+These rules work together with the two settings above.
+
+- **Docker Desktop:** containers reach the web through a Windows program, so the same refusal holds for them. A container in which a known AI tool runs, such as Ollama, is stopped within about 15 seconds. The container is not deleted.
+- **WSL:** its web traffic passes no Windows program. The agent therefore sets Windows' Hyper-V firewall, which closes ports 80 and 443 to the internet, and the WSL policies that keep a person from switching this off. AI tools in WSL are ended within about 30 seconds while the person is signed in. Company network addresses stay open.
+- Expect ordinary websites to be closed in WSL too. Linux can reach them only through the agent, and that did not work in our tests yet.
+- For sites that the agent opens, Linux must trust the agent's certificate. `sudo` drops the proxy settings unless it is run with `-E`.
+- **Windows Sandbox** gets no network. The network bridges of **VirtualBox** and **VMware** are switched off.
+- A Windows without the Hyper-V firewall (older than Windows 11 22H2) cannot close WSL's web, so WSL itself is switched off there.
+- Settings that your company made itself under the WSL policies are left alone. Uninstalling, or turning direct connections back on, takes everything back.
 
 Try this on one spare laptop before you give it to everybody.
 
@@ -104,7 +116,7 @@ Laptops and apps older than 0.1.25 refuse a policy that names "Copies of protect
 - The agent cannot pass traffic on to another company proxy. The installer stops if it finds one.
 - A person with administrator rights on their laptop can remove any program, this one too. Give people standard accounts.
 - A program that ignores the Windows proxy settings is not checked unless you refuse direct connections (see 3).
-- Programs inside a virtual machine or WSL are not ended, and their traffic may go around the agent. Do not allow either on laptops where this matters.
+- AI programs inside a virtual machine are not ended. With direct connections refused, the machine cannot reach the web either (see 3). We tested WSL and Docker, but not Windows Sandbox, VirtualBox or VMware.
 - An AI program nobody has heard of is not ended, but its traffic to known AI services is refused.
 - Copying to a USB stick and printing are not checked.
 - No program stops a photo of the screen.
