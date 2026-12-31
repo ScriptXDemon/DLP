@@ -69,4 +69,19 @@ module.exports = async ({ appOutDir, electronPlatformName, arch, packager }) => 
   if (result.status !== 0)
     throw new Error(`Server compile cache generation failed: ${result.error || result.stderr}`);
   console.log("[server-compile-cache] Prepared server bytecode with packaged Electron");
+  if (electronPlatformName !== "win32") return;
+  // Windows still scans the program after its fuses are set, and app-builder-lib writes the icon
+  // into it without a second try.
+  const files = require("node:fs/promises");
+  const writeFile = files.writeFile;
+  files.writeFile = async (file, ...rest) => {
+    for (let tries = 0; ; tries += 1) {
+      try {
+        return await writeFile(file, ...rest);
+      } catch (error) {
+        if (error.code !== "EBUSY" || file !== executable || tries >= 60) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
+  };
 };
