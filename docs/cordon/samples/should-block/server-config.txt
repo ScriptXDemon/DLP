@@ -1,0 +1,6 @@
+# Deployment notes
+DB_HOST=db01.corp.internal
+DB_USER=admin
+DB_PASSWORD=Tr0ub4dor&3xyz
+Backup share: \\fileserver01\finance
+Admin console: http://10.20.4.17:8443
