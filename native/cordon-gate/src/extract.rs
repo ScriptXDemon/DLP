@@ -254,7 +254,7 @@ fn xml_text(data: &[u8], sheet: bool, out: &mut String) -> Result<(), String> {
             }
             // Runs split words mid-value, so only paragraph, cell and row ends add space.
             Event::End(tag) => match tag.local_name().as_ref() {
-                b"p" | b"si" | b"row" | b"tr" | b"h" => out.push('\n'),
+                b"p" | b"si" | b"row" | b"tr" | b"h" | b"property" => out.push('\n'),
                 b"c" | b"tc" | b"v" | b"table-cell" => out.push(' '),
                 _ => {}
             },
@@ -269,12 +269,37 @@ fn xml_text(data: &[u8], sheet: bool, out: &mut String) -> Result<(), String> {
                     }
                 }
             }
+            // A watermark, and the name of a property: Microsoft Purview keeps its labels in properties.
+            Event::Empty(tag) | Event::Start(tag) if matches!(tag.local_name().as_ref(), b"textpath" | b"property") => {
+                let watermark = tag.local_name().as_ref() == b"textpath";
+                if let Ok(Some(words)) = tag.try_get_attribute(if watermark { "string" } else { "name" }) {
+                    out.push_str(&words.unescape_value().map_err(|_| "its contents are damaged")?);
+                    out.push_str(if watermark { "\n" } else { ": " });
+                }
+            }
             _ => {}
         }
         buffer.clear();
     }
     out.push('\n');
     Ok(())
+}
+
+/// The properties in which a PDF may carry a label.
+fn properties(document: &pdf_extract::Document) -> String {
+    let info = document.trailer.get(b"Info").and_then(|info| document.dereference(info)).and_then(|(_, info)| info.as_dict().cloned());
+    info.iter()
+        .flat_map(|info| info.iter())
+        .filter(|(key, _)| matches!(key.as_slice(), b"Title" | b"Subject" | b"Keywords") || key.starts_with(b"MSIP_Label_"))
+        .filter_map(|(key, value)| {
+            let value = value.as_str().ok()?;
+            let words = match value.strip_prefix(b"\xfe\xff") {
+                Some(wide) => String::from_utf16_lossy(&wide.chunks_exact(2).map(|two| u16::from_be_bytes([two[0], two[1]])).collect::<Vec<_>>()),
+                None => String::from_utf8_lossy(value).into_owned(),
+            };
+            (!words.trim().is_empty()).then(|| format!("{}: {}\n", String::from_utf8_lossy(key), words.trim()))
+        })
+        .collect()
 }
 
 fn pdf(bytes: &[u8], look: bool, out: &mut Content) -> Result<(), String> {
@@ -292,17 +317,18 @@ fn pdf(bytes: &[u8], look: bool, out: &mut Content) -> Result<(), String> {
         let attached = has(b"Type", &[b"EmbeddedFile"]);
         let pictures = has(b"Subtype", &[b"Image"]);
         let pages = pdf_extract::extract_text_from_mem_by_pages(&owned).map_err(|_| ())?;
-        Ok((pages, pictures, attached))
+        Ok((pages, pictures, attached, properties(&document)))
     });
-    let (pages, pictures, attached) = match parsed {
+    let (pages, pictures, attached, about) = match parsed {
         Ok(Ok(parsed)) => parsed,
-        _ => (Vec::new(), true, false),
+        _ => (Vec::new(), true, false, String::new()),
     };
     if attached {
         return Err("it has another file attached to it".into());
     }
     let full = |page: &String| page.trim().len() >= THIN_PAGE;
     let typed = pages.iter().any(|page| !page.trim().is_empty());
+    out.text.push_str(&about);
     out.text.push_str(&pages.join("\n"));
     // Vector-outlined text has neither pictures nor extractable characters.
     if pictures || !typed {
@@ -486,6 +512,17 @@ mod tests {
             ("word/document.xml", b"<w:document><w:p><w:r><w:t>card 4111 1111 </w:t></w:r><w:r><w:t>1111 1111</w:t></w:r></w:p></w:document>"),
         ]);
         assert!(text("a.docx", &bytes).contains("4111 1111 1111 1111"));
+    }
+
+    #[test]
+    fn reads_labels_that_are_not_in_the_text() {
+        let bytes = docx(&[
+            ("[Content_Types].xml", b"<Types/>"),
+            ("word/header1.xml", b"<w:hdr><w:p><w:r><w:pict><v:shape><v:textpath string=\"TOP &amp; SECRET\"/></v:shape></w:pict></w:r></w:p></w:hdr>"),
+            ("docProps/custom.xml", b"<Properties><property name=\"MSIP_Label_1_Name\"><vt:lpwstr>Restricted</vt:lpwstr></property><property name=\"Other\"><vt:lpwstr>x</vt:lpwstr></property></Properties>"),
+        ]);
+        let text = text("a.docx", &bytes);
+        assert!(text.contains("TOP & SECRET\n") && text.contains("MSIP_Label_1_Name: Restricted\n"), "{text}");
     }
 
     #[test]

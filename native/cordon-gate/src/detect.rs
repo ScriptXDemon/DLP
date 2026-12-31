@@ -144,13 +144,32 @@ fn unc_path(value: &str, text: &str, start: usize, _: usize) -> bool {
 fn person_email(value: &str, _: &str, _: usize, _: usize) -> bool {
     let lower = value.to_ascii_lowercase();
     let (local, domain) = lower.split_once('@').unwrap_or(("", ""));
-    !matches!(local, "noreply" | "no-reply" | "git")
+    // Addresses of a desk, not of a person.
+    const DESKS: [&str; 24] = ["noreply", "no-reply", "git", "info", "contact", "hello", "press", "media", "news", "newsletter", "events", "jobs", "careers", "hr", "sales", "support", "help", "office", "security", "privacy", "legal", "admin", "webmaster", "postmaster"];
+    !DESKS.contains(&local)
         && !domain.starts_with("example.")
         && !domain.starts_with("users.noreply.")
         && !matches!(domain, "test.com" | "localhost.localdomain")
         // `icon@2x.png` and `package@1.2.3.tgz` are file names.
         && !["png", "jpg", "jpeg", "svg", "webp", "gif", "tgz", "js", "ts"]
             .contains(&domain.rsplit('.').next().unwrap_or(""))
+}
+
+/// A label on this text, not a text about labels: a guide or a schema names several grades beside
+/// each other, and an old paper says that it was released.
+fn marking(_: &str, text: &str, start: usize, end: usize) -> bool {
+    static GRADES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\W{0,3}(?:Public|Internal)\b|\b(?:PUBLIC|INTERNAL|CONFIDENTIAL|RESTRICTED|PROPRIETARY|(?:TOP )?SECRET|TLP: ?[A-Z]+(?:\+STRICT)?|(?:Highly )?Confidential|Restricted)\b").unwrap());
+    static RELEASED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:declassified|downgraded to unclassified|released to the public|(?:cleared|approved) for public release)\b").unwrap());
+    let edge = |mut at: usize| {
+        while !text.is_char_boundary(at) {
+            at -= 1;
+        }
+        at
+    };
+    let around = &text[edge(start.saturating_sub(240))..edge((end + 240).min(text.len()))];
+    let named: std::collections::BTreeSet<_> = GRADES.find_iter(around).map(|grade| grade.as_str().trim_start_matches(|c: char| !c.is_alphanumeric()).to_uppercase()).collect();
+    let explained = text[end..].trim_start_matches(['*', '"', '\'', '”', '’', '`']).starts_with(" means");
+    named.len() < 3 && !explained && !RELEASED.is_match(&text[..edge(text.len().min(1500))])
 }
 
 fn near_finance_word(_: &str, text: &str, start: usize, end: usize) -> bool {
@@ -208,7 +227,11 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         rule("internal_system", "Internal host", r"(?i)\b(?:[a-z0-9-]+\.){2,}(?:internal|corp|intranet|lan|intra)\b", 0, any),
         rule("internal_system", "Network share", r"\\\\[A-Za-z0-9._-]{2,}\\[A-Za-z0-9$._-]{2,}(?:\\[^\s\x22'<>|]*)?", 0, unc_path),
         rule("financial", "Financial figure", r"(?i)(?:(?:[₹$€£¥]|\b(?:rs\.?|inr|usd|eur|gbp)) ?\d[\d,]*(?:\.\d+)?(?: ?(?:k|m|mn|bn|b|cr|crores?|lakhs?|lacs?|million|billion|thousand))?\b|\b\d[\d,]*(?:\.\d+)? ?(?:crores?|lakhs?|million|billion|usd|inr|eur|gbp|dollars|rupees|euros)\b)", 0, near_finance_word),
-        rule("confidential_marking", "Marked confidential", r"\bCONFIDENTIAL\b|(?i:\b(?:strictly|highly|company|private (?:and|&)|proprietary (?:and|&)) confidential\b|\b(?:for )?internal use only\b|\bnot for (?:external |public )?(?:distribution|circulation|release)\b|\bclassification: ?(?:confidential|restricted|internal|secret)\b|\btrade secret of\b)", 0, any),
+        rule("confidential_marking", "Marked confidential", r"\bCONFIDENTIAL\b|(?i:\b(?:strictly|highly|company|private (?:and|&)|proprietary (?:and|&)) confidential\b|\b(?:for )?internal use only\b|\bnot for (?:external |public )?(?:distribution|circulation|release)\b|\bclassification: ?(?:confidential|restricted|internal|secret)\b|\btrade secret of\b)", 0, marking),
+        // Grades and legends of governments, defence, lawyers and companies, wherever they stand.
+        rule("confidential_marking", "Marked confidential", r"(?i)\bCUI//[A-Z]|\bcontrolled unclassified information\b|\bdistribution statement [b-f]\b|\bsubject to (?:the )?(?:ITAR\b|EAR\b|international traffic in arms|export administration)|\bSCOMET[ -]controlled\b|\bITAR[ -](?:controlled|restricted)\b|\b(?:NATO|EU|UE) (?:restricted|confidential|secret)\b|\bcosmic top secret\b|\brestreint UE\b|\bdiffusion restreinte\b|\bnur für den dienstgebrauch\b|\bofficial[ -]sensitive\b|\bfor official use only\b|\bTLP: ?(?:RED|AMBER)\b|\battorney[ -]client privileged?\b|\battorney work product\b|\blegally privileged\b|\b(?:commercial|staff)[ -]in[ -]confidence\b|\bLicenseRef-[\w-]*Proprietary\b|\bcontains trade secrets?\b|(?:\b|_)(?:strictly|private)[ _-](?:private|confidential)(?:\b|_)|\b(?:board|insiders?|team|management|committee)[ -](?:list )?(?:eyes )?only\b|\b[A-Z]{2,} eyes only\b", 0, marking),
+        // Words that are a label only when they open a short line of their own.
+        rule("confidential_marking", "Marked confidential", r"(?m)^[^\w\n]{0,12}(?:MSIP_Label_[\w-]+_Name[:=] ?|(?i:sensitivity|classification|class|data class|label|marking|subject|sheet|keywords)[:=] ?\W{0,3})?(?:[A-Z][\w&.-]{1,15} ){0,3}?((?:TOP |COMPANY |STRICTLY |HIGHLY )?(?:SECRET|RESTRICTED|PROPRIETARY|PRIVILEGED|SENSITIVE|EMBARGOED|VERTRAULICH|GEHEIM|CONFIDENTIEL|CONFIDENCIAL|RISERVATO|CUI|FOUO)|(?:Company |Strictly |Highly )?(?:Confidential|Restricted|Proprietary|Vertraulich|Confidentiel|Confidencial|Riservato)|(?:अति )?(?:गोपनीय|गुप्त)|प्रतिबंधित|NEED TO KNOW|DO NOT (?:COPY|DISTRIBUTE|FORWARD))(?:\W{0,6}$|\W{0,2} ?[-–—/|(,:.] ?[^=\n]{0,90}$)", 1, marking),
     ]
 });
 
@@ -530,6 +553,14 @@ mod tests {
             ("host db-01.prod.internal down", "internal_system"),
             (r"files on \\fileserver\finance\2026", "internal_system"),
             ("STRICTLY CONFIDENTIAL", "confidential_marking"),
+            ("SECRET\nThe trial is on Monday.", "confidential_marking"),
+            ("RESTRICTED - comp committee\nplan", "confidential_marking"),
+            ("CUI//SP-CTI", "confidential_marking"),
+            ("[TLP:AMBER+STRICT] token incident", "confidential_marking"),
+            ("Attorney-Client Privileged\nMemo", "confidential_marking"),
+            ("MSIP_Label_7c1f3e52-0b6d_Name: Highly Confidential", "confidential_marking"),
+            ("गोपनीय - केवल आंतरिक उपयोग", "confidential_marking"),
+            ("TAS_STRICTLY_PRIVATE_payroll_nov.csv", "confidential_marking"),
             ("status of project  falcon?", "company_term"),
             ("fix ACME-1234", "company_term"),
             ("open ProjectFalcon.docx", "company_term"),
@@ -554,6 +585,13 @@ mod tests {
         for text in [
             "Write a polite email declining a meeting on 2026-12-30 at 10:30.",
             "How do I draft a confidentiality clause?",
+            "**CONFIDENTIAL** means that harm could follow. Put the word on every page.",
+            r#""classification": { "enum": ["PUBLIC", "INTERNAL", "CONFIDENTIAL", "SECRET"] }"#,
+            "SECRET\nDOWNGRADED TO UNCLASSIFIED\nThanks for the repair of 40 telephones.",
+            "Internal: for all staff.\nConfidential: only for people who need it.\nRestricted: a short list of names.",
+            "SECRET = os.environ['X']\nconst RESTRICTED: u8 = 1;",
+            "Restricted Boltzmann machines are old.",
+            "write to press@acme.in",
             "npm install react@19.2.0 && node v26.15.1",
             "password: string; const secret = process.env.API_SECRET",
             "commit 18c77a9dd15674b9812f2726a845a836eb825e2b",

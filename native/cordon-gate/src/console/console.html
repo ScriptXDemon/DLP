@@ -354,6 +354,22 @@ function rowsOf(values, make, empty, addLabel) {
   values.forEach(add);
   return [h("div", null, holder, button(addLabel, () => add(empty))), () => live.map((read) => read())];
 }
+// Tested with invented companies of these kinds.
+const EXAMPLES = {
+  "Defence maker": `We design and build equipment for armed forces. Treat as private, also when nothing marks it:
+- drawings, tolerances, interface data, test results, failures and defects of our products, and unfinished patent texts
+- bid prices, margins, offset plans, win chances, what we know about rivals, and questions we only ask ourselves before a bid
+- suppliers of single parts, their prices, stock cover, build rates, delivery delays and the order book
+- which unit, station or country has our equipment, spares by station, travel and trial dates, visitors and site layouts
+- clearances, pay and health of staff, licences and end users of exports
+Not private: published tenders and press releases, public standards and laws, published patents, general engineering questions, safety posters.`,
+  "AI software company": `We build and sell AI models. Treat as private, also when nothing marks it:
+- how our models are trained and served: architecture, sizes, settings, data mixes and sources, loss and scaling tables, reward weights, code of the training and inference core
+- scores of unreleased models, held-out test questions, system prompts, where weights and data are stored
+- chats, tickets and logs of customers, usage and discounts of a named customer, unfixed security holes
+- roadmap, launches not yet announced, compute contracts, cash, forecasts, investors, takeovers, planned cuts, pay, unfiled inventions
+Not private: ordinary application and test code without keys or customer data, open source projects, published papers, documentation, press releases and job adverts, public price lists, general questions.`,
+};
 const listArea = (values, hint, ariaLabel) => { const el = h("textarea", { value: (values ?? []).join("\n"), ariaLabel, spellcheck: false }); return [h("div", null, h("p", { className: "soft" }, hint), el), () => lines(el.value)]; };
 
 /* Each part: [title, keys it owns, builder(value) -> [element, read]]. Read returns the keys. */
@@ -419,7 +435,7 @@ const PARTS = [
   ["Local checking model", ["ai"], (p) => {
     const ai = p.ai ?? {}, on = h("input", { type: "checkbox", checked: ai.enabled ?? false }), url = input(ai.url ?? "http://127.0.0.1:11434/v1", { size: 44 }), model = input(ai.model), more = h("textarea", { value: ai.instructions ?? "" }), vision = h("input", { type: "checkbox", checked: ai.vision ?? false }), key = input(ai.key, { size: 44, type: "password", autocomplete: "off" });
     return [h("div", null, h("label", { className: "row", style: "margin-bottom:10px" }, on, "Also check with a local AI model, for names and plans that no pattern can find"), field("Address", url, "The laptop itself, or a model server on your private network, by address or name. A name that leads to the internet is refused. For several servers, put commas between them: they share the work and stand in for each other."), field("Model", model), field("Key", key, "Leave empty if the server asks for none. Use https when the server is not the laptop itself."),
-      h("label", { className: "row", style: "margin-bottom:10px" }, vision, "The model can look at pictures, so show it scans, screenshots and charts"), field("Company rules in plain words", more)),
+      h("label", { className: "row", style: "margin-bottom:10px" }, vision, "The model can look at pictures, so show it scans, screenshots and charts"), field("Company rules in plain words", more), h("div", { className: "row" }, h("span", { className: "soft" }, "Add an example to change:"), ...Object.entries(EXAMPLES).map(([name, text]) => h("button", { type: "button", onclick: () => { more.value = (more.value.trim() + "\n\n" + text).trim(); more.dispatchEvent(new Event("input", { bubbles: true })); } }, name)))),
       () => ({ ai: { enabled: on.checked, url: url.value.trim(), model: model.value.trim(), instructions: more.value, vision: vision.checked, key: key.value.trim() } })];
   }],
   ["Block page and privacy", ["blockPage", "anonymize"], (p) => {
