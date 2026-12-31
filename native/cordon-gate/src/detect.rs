@@ -1,4 +1,4 @@
-use crate::policy::{Mode, Policy};
+use crate::{origin::Copy, policy::{Mode, Policy}};
 use base64::Engine as _;
 use regex::Regex;
 use serde::Serialize;
@@ -12,7 +12,7 @@ pub struct Finding {
     pub label: String,
     /// Masked, so neither the dialog nor the audit log repeats the secret.
     pub sample: String,
-    /// `rule`, `company` or `ai`.
+    /// `rule`, `company`, `origin` or `ai`.
     pub source: &'static str,
     /// A marking covers the whole document, so cutting the words out does not make it safe.
     pub redactable: bool,
@@ -384,6 +384,22 @@ impl Detector {
                 }
             }
         }
+        found
+    }
+
+    /// What the fingerprints recognised, kept apart from other findings where it covers a whole file.
+    pub fn with_copies(&self, text: &str, mut found: Vec<Finding>, copies: Vec<Copy>) -> Vec<Finding> {
+        let (files, records): (Vec<_>, Vec<_>) = copies.into_iter().partition(|copy| copy.about.is_some());
+        if !records.is_empty() {
+            let records = records.iter().filter(|copy| !self.is_allowed(&text[copy.start..copy.end]));
+            found.extend(records.map(|copy| self.finding("protected_data", &copy.label, "origin", text, copy.start, copy.end)));
+            found = merge(found);
+        }
+        found.extend(files.into_iter().map(|copy| Finding {
+            sample: copy.about.unwrap_or_default(),
+            redactable: false,
+            ..self.finding("protected_data", &copy.label, "origin", text, copy.start, copy.end)
+        }));
         found
     }
 

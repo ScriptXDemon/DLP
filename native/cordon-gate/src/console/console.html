@@ -66,7 +66,9 @@
 <div id="say" role="status"></div>
 <script>
 "use strict";
-const ACTIONS = { blocked: "Blocked", redacted: "Redacted", warned: "Held for a decision", approved: "Sent after a warning", monitored: "Recorded only" };
+const ACTIONS = { blocked: "Blocked", redacted: "Redacted", warned: "Held for a decision", approved: "Sent after a warning", monitored: "Recorded only", protected: "Taken from a company site", found: "Copy found on a laptop" };
+/* What happened to data on its way out; the other two are about where it lies. */
+const OUT = Object.keys(ACTIONS).filter((action) => action !== "protected" && action !== "found");
 const MODES = { block: "Block", warn: "Warn", monitor: "Monitor", off: "Off" };
 const DAY = 86400000;
 let me, company = 0;
@@ -135,7 +137,7 @@ const select = (options, value, props) => {
 const when = (at) => at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Never";
 const size = (n) => { const unit = n < 1e3 ? 0 : n < 1e6 ? 1 : n < 1e9 ? 2 : 3; return (n / 1000 ** unit).toLocaleString(undefined, { maximumFractionDigits: unit ? 1 : 0 }) + [" B", " KB", " MB", " GB"][unit]; };
 const count = (n) => (n ?? 0).toLocaleString();
-const mark = (action) => [h("span", { className: "key", style: "background:var(--" + (ACTIONS[action] ? action : "line") + ")" }), ACTIONS[action] ?? action];
+const mark = (action) => [h("span", { className: "key", style: "background:var(--" + action + ", var(--line))" }), ACTIONS[action] ?? action];
 const label = (id) => me.categories.find((c) => c.id === id)?.label ?? id;
 const lines = (text) => text.split("\n").map((line) => line.trim()).filter(Boolean);
 const names = (text) => text.split(",").map((name) => name.trim()).filter(Boolean);
@@ -187,7 +189,7 @@ async function start() {
 
 const PAGES = {
   overview: ["Overview", overview], events: ["Findings", events], usage: ["App use", usage], policies: ["Policies", policies], test: ["Policy tester", tester],
-  files: ["Cloud drives", files], apps: ["Connected apps", apps], people: ["People", people], devices: ["Laptops", devices], ask: ["Assistant", assistant], admins: ["Administrators", admins], keys: ["API keys", keys], log: ["Audit log", log], settings: ["Settings", settings],
+  protected: ["Protected data", protectedData], files: ["Cloud drives", files], apps: ["Connected apps", apps], people: ["People", people], devices: ["Laptops", devices], ask: ["Assistant", assistant], admins: ["Administrators", admins], keys: ["API keys", keys], log: ["Audit log", log], settings: ["Settings", settings],
 };
 
 function frame() {
@@ -250,7 +252,7 @@ function daily(rows, days) {
   const all = Array.from({ length: Math.max(days, 7) }, (_, i) => {
     const day = last - Math.max(days, 7) + 1 + i;
     const found = Object.fromEntries(rows.filter((r) => r.day === day).map((r) => [r.action, r.count]));
-    return { day, found, total: Object.keys(ACTIONS).reduce((sum, a) => sum + (found[a] ?? 0), 0) };
+    return { day, found, total: OUT.reduce((sum, a) => sum + (found[a] ?? 0), 0) };
   });
   const date = (day) => new Date(day * DAY).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
   const most = Math.max(...all.map((d) => d.total));
@@ -267,7 +269,7 @@ function daily(rows, days) {
   }
   all.forEach((d, i) => {
     const x = left + slot * i + (slot - width) / 2;
-    const present = Object.keys(ACTIONS).filter((a) => d.found[a]);
+    const present = OUT.filter((a) => d.found[a]);
     let sum = 0;
     present.forEach((action, at) => {
       const low = y(sum), up = y(sum += d.found[action]);
@@ -287,8 +289,8 @@ function daily(rows, days) {
     chart.append(target);
   });
   chart.addEventListener("pointerleave", () => { tip.hidden = true; });
-  card.append(h("div", { className: "legend" }, Object.keys(ACTIONS).map((a) => h("span", null, mark(a)))), h("div", { className: "chart" }, chart, tip),
-    h("details", null, h("summary", { className: "soft" }, "Show as a table"), table(all.filter((d) => d.total), [["Day (UTC)", (d) => date(d.day)], ...Object.entries(ACTIONS).map(([a, name]) => [name, (d) => count(d.found[a]), true])], "")));
+  card.append(h("div", { className: "legend" }, OUT.map((a) => h("span", null, mark(a)))), h("div", { className: "chart" }, chart, tip),
+    h("details", null, h("summary", { className: "soft" }, "Show as a table"), table(all.filter((d) => d.total), [["Day (UTC)", (d) => date(d.day)], ...OUT.map((a) => [ACTIONS[a], (d) => count(d.found[a]), true])], "")));
   return card;
 }
 
@@ -514,6 +516,47 @@ async function devices() {
 
 const SHARING = { public: "Anyone with the link", external: "People outside", company: "The company", private: "Only the owner" };
 const STATUS = { open: "To review", accepted: "Accepted", fixed: "Made private" };
+
+const KINDS = { file: "File", records: "Record list", harmless: "Harmless wording" };
+
+async function protectedData() {
+  const data = await api("protected"), sources = data.sources ?? {};
+  const kind = select({ file: "A secret file", records: "A list of records (CSV or Excel)", harmless: "Harmless wording, such as a standard contract" }, "file", { ariaLabel: "What the files are" });
+  const pick = h("input", { type: "file", multiple: true, ariaLabel: "Files" });
+  const add = async () => {
+    const wrong = [];
+    if (!pick.files.length) throw new Error("Choose a file first.");
+    for (const file of pick.files) {
+      if (file.size > 20e6) { wrong.push(file.name + " is larger than 20 MB. Put it in a protected folder."); continue; }
+      const content = await new Promise((done, failed) => { const reader = new FileReader(); reader.onload = () => done(reader.result.split(",")[1] ?? ""); reader.onerror = failed; reader.readAsDataURL(file); });
+      const { problem } = await api("protected", { kind: kind.value, name: file.name, content });
+      if (problem) wrong.push(file.name + ": " + problem);
+    }
+    await go();
+    say(wrong.length ? wrong.join(" ") : "Protected.", wrong.length > 0);
+  };
+  const [folders, readFolders] = listArea(sources.folders, "Folders on the console's server or on a share it can open, one on each line. New and changed files are read every hour.", "Folders");
+  const [sites, readSites] = listArea(sources.sites, "Files that people download from these sites, and text they copy from their pages, are protected from then on, for example crm.example.com. One on each line.", "Company sites");
+  const copies = h("input", { type: "checkbox", checked: sources.copies ?? false });
+  const used = data.items.reduce((sum, item) => sum + item.count, 0);
+  return [title("Protected data", "Cordon recognises these files and records by where they came from, also when only a part was copied into another text or saved as another kind of file. Only fingerprints are kept, not the text."),
+    can("analyst") && h("div", { className: "card" }, h("h2", null, "Add files"), h("div", { className: "row" }, kind, pick, button("Add", add, { className: "main" })),
+      h("p", { className: "soft" }, "A record list needs headings in the first row. A text is stopped when it holds at least two values of the same row, such as a name and a phone number.")),
+    can("admin") && h("div", { className: "card" }, h("h2", null, "Sources"), h("h3", null, "Protected folders"), folders, h("h3", null, "Company sites"), sites,
+      h("label", { className: "row", style: "margin:12px 0" }, copies, "Once a day, look for copies in the Desktop, Documents, Downloads and OneDrive folders of company laptops"),
+      h("div", { className: "row" }, button("Save", async () => { await api("protected/sources", { folders: readFolders(), sites: readSites(), copies: copies.checked }); await go(); say("Saved."); }, { className: "main" }),
+        button(data.reading ? "Reading now" : "Read the folders now", async () => { await api("protected/read", {}); go(); }, { disabled: data.reading })),
+      data.scan && h("p", { className: data.scan.error ? "bad" : "soft" }, "Last read: " + when(data.scan.at) + (data.scan.error ? ". Problem: " + data.scan.error : "."))),
+    h("div", { className: "card" }, table(data.items.slice(0, 300), [
+      ["Name", (i) => h("div", null, i.name, h("br"), h("small", { className: "soft" }, i.origin + (i.who ? ", " + i.who : "")))],
+      ["Kind", (i) => KINDS[i.kind]], ["Added", (i) => when(i.at)],
+      ["Fingerprints", (i) => i.problem ? h("span", { className: "bad" }, "Not protected. " + i.problem) : count(i.count), true],
+      ["", (i) => h("div", { className: "row" }, button("Where it went", () => open("events", { text: i.name })),
+        can("analyst") && i.kind !== "records" && button(i.kind === "harmless" ? "Protect it" : "Harmless", async () => { await api("protected/" + i.id, { harmless: i.kind !== "harmless", name: i.name }); go(); }),
+        can("admin") && button("Remove", ask("Stop protecting " + i.name + "?", async () => { await api("protected/" + i.id, undefined, "DELETE"); go(); })))],
+    ], "Nothing is protected yet."), h("p", { className: "soft" }, data.items.length > 300 && "Showing the newest 300 of " + count(data.items.length) + ". ", count(used) + " of " + count(data.limit) + " fingerprints used.")),
+  ].filter(Boolean);
+}
 
 async function files(query) {
   const data = await api("files?" + new URLSearchParams(query)), on = data.drives?.microsoft || data.drives?.google;

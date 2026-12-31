@@ -20,6 +20,7 @@ pub const CATEGORIES: &[(&str, &str)] = &[
     ("business_secret", "Unreleased plans, deals and customer data"),
     ("confidential_marking", "Documents marked confidential"),
     ("company_term", "Your blocked terms and patterns"),
+    ("protected_data", "Copies of protected company files and records"),
     ("unreadable", "Files and text that cannot be checked"),
 ];
 

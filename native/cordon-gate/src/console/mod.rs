@@ -2,12 +2,14 @@
 mod assistant;
 pub mod directory;
 pub mod drives;
+pub mod protect;
 pub mod siem;
 pub mod store;
 
 use crate::{
     categories::{self, SITE_CATEGORIES},
     detect::Detector,
+    origin::Kind,
     policy::{CATEGORIES, is_company_url},
     sites::{APPS, SERVICES},
 };
@@ -51,6 +53,10 @@ pub struct Console {
     dir: PathBuf,
     /// Companies whose drives are being read now.
     scanning: Mutex<HashSet<i64>>,
+    /// Folders that companies may name as protected; set by whoever runs this server.
+    folders: Vec<PathBuf>,
+    /// Ready for the laptops, by company. Taken out when something changes.
+    packed: Mutex<HashMap<i64, Option<protect::Packed>>>,
 }
 
 type App = Arc<Console>;
@@ -159,7 +165,7 @@ fn app_names(mut rows: Vec<Value>) -> Vec<Value> {
 }
 
 impl Console {
-    pub fn new(store: Store, secure: bool, proxied: bool, dir: PathBuf) -> Self {
+    pub fn new(store: Store, secure: bool, proxied: bool, dir: PathBuf, folders: Vec<PathBuf>) -> Self {
         Self {
             store: Arc::new(store),
             http: reqwest::Client::builder().timeout(Duration::from_secs(60)).redirect(reqwest::redirect::Policy::none()).build().expect("http client"),
@@ -170,6 +176,8 @@ impl Console {
             proxied,
             dir,
             scanning: Mutex::default(),
+            folders,
+            packed: Mutex::default(),
         }
     }
 
@@ -505,6 +513,57 @@ impl Console {
                 note("Cloud drives", format!("Made {} private", words(&body, "name")))?;
                 done()
             }
+            ("GET", ["protected"]) => {
+                let settings = store.settings(tenant)?;
+                show(json!({ "items": store.protected(tenant)?, "sources": settings["protect"], "scan": settings["protectScan"], "reading": self.scanning.lock().unwrap().contains(&-tenant), "limit": crate::origin::LIMIT }))
+            }
+            ("POST", ["protected"]) => {
+                need(Role::Analyst)?;
+                let kind = Kind::parse(words(&body, "kind")).ok_or("Choose what the file is.")?;
+                let name = words(&body, "name").to_owned();
+                let bytes = base64::Engine::decode(&base64::prelude::BASE64_STANDARD, words(&body, "content")).map_err(|_| "The file did not arrive whole.")?;
+                if name.is_empty() || bytes.is_empty() {
+                    return Err("Choose a file.".into());
+                }
+                let (console, label, who) = (self.clone(), name.clone(), actor.name.clone());
+                let place = format!("upload/{name}");
+                let problem = tokio::task::spawn_blocking(move || console.protect(tenant, kind, &label, "Uploaded", &place, "", &who, &bytes)).await.map_err(|e| e.to_string())??;
+                note("Protected data", format!("Added {name}"))?;
+                self.repack(tenant);
+                show(json!({ "problem": problem }))
+            }
+            ("POST", ["protected", "sources"]) => {
+                need(Role::Admin)?;
+                let mut new = json!({ "folders": body["folders"], "sites": body["sites"], "copies": body["copies"] == true });
+                self.sources(tenant, &store.settings(tenant)?, &mut new)?;
+                store.change_settings(tenant, &json!({ "protect": new }))?;
+                note("Protected data", "Changed the sources".into())?;
+                self.repack(tenant);
+                self.clone().read_protected(tenant);
+                done()
+            }
+            ("POST", ["protected", "read"]) => {
+                need(Role::Analyst)?;
+                self.clone().read_protected(tenant);
+                done()
+            }
+            ("POST", ["protected", id]) => {
+                need(Role::Analyst)?;
+                let kind = if body["harmless"] == true { Kind::Harmless } else { Kind::File };
+                if !store.set_protected(tenant, id.parse().map_err(|_| "No such file.")?, kind)? {
+                    return Err("Only files can be marked harmless.".into());
+                }
+                note("Protected data", format!("Marked {} as {}", words(&body, "name"), if kind == Kind::Harmless { "harmless" } else { "protected" }))?;
+                self.repack(tenant);
+                done()
+            }
+            ("DELETE", ["protected", id]) => {
+                need(Role::Admin)?;
+                store.unprotect(tenant, id.parse().map_err(|_| "No such file.")?)?;
+                note("Protected data", format!("Removed {id}"))?;
+                self.repack(tenant);
+                done()
+            }
             ("GET", ["apps"]) => show(json!(self.scan(tenant)?.apps().await?)),
             ("POST", ["apps", "remove"]) => {
                 need(Role::Admin)?;
@@ -600,7 +659,12 @@ impl Console {
         }
         if !words(body, "text").is_empty() {
             let detector = Detector::new(policy, [0; 32])?;
-            answer["findings"] = json!(detector.scan(words(body, "text"), crate::detect::Scope::Full));
+            let text = words(body, "text");
+            let copies = match self.packed(tenant)? {
+                Some(packed) if detector.policy().enabled("protected_data") => crate::origin::Index::unpack(&packed.1).ok_or("The fingerprints are damaged.")?.copies(text),
+                _ => Vec::new(),
+            };
+            answer["findings"] = json!(detector.with_copies(text, detector.scan(text, crate::detect::Scope::Full), copies));
         }
         Ok(answer)
     }
@@ -649,6 +713,15 @@ impl Console {
                 let same = store::hex(&<sha2::Sha256 as sha2::Digest>::digest(&packed)) == words(&body, "digest");
                 Ok(if same { StatusCode::NO_CONTENT.into_response() } else { packed.into_response() })
             }
+            "/agent/protected" => match self.packed(tenant)? {
+                Some(packed) => Ok(packed.1.clone().into_response()),
+                None => Err(Failure(StatusCode::NOT_FOUND, "Nothing is protected yet.".into())),
+            },
+            "/agent/learn" => {
+                let console = self.clone();
+                tokio::task::spawn_blocking(move || console.learn(tenant, &body)).await.map_err(|e| e.to_string())??;
+                Ok(Json(json!({})).into_response())
+            }
             "/agent/left" => {
                 self.store.note(tenant, "Cordon", "Laptops", &format!("{device} was uninstalled"))?;
                 self.store.remove_device(tenant, &device)?;
@@ -679,7 +752,7 @@ impl Console {
         for user in users.as_array().into_iter().flatten().filter_map(Value::as_str) {
             policies["users"][user.to_lowercase()] = json!(self.store.policy_for(tenant, user)?.0);
         }
-        let mut answer = json!({ "disabled": disabled, "policies": policies, "tamper": settings["tamper"], "failClosed": settings["failClosed"].as_bool().unwrap_or(true) });
+        let mut answer = json!({ "disabled": disabled, "policies": policies, "tamper": settings["tamper"], "failClosed": settings["failClosed"].as_bool().unwrap_or(true), "protected": self.packed(tenant)?.map(|packed| packed.0.clone()) });
         answer["etag"] = json!(store::sealed(&answer.to_string()));
         Ok(answer)
     }
@@ -804,7 +877,7 @@ fn certificate(cert: &str, key: &str) -> Result<tokio_rustls::TlsAcceptor, Strin
 
 pub async fn command(args: &[String]) -> Result<(), String> {
     let option = |flag: &str| args.iter().position(|arg| arg == flag).and_then(|at| args.get(at + 1)).cloned();
-    let dir = PathBuf::from(option("--data-dir").ok_or("usage: cordon-gate console --data-dir <folder> [--listen <address:port>] [--cert <file> --key <file> | --behind-proxy]")?);
+    let dir = PathBuf::from(option("--data-dir").ok_or("usage: cordon-gate console --data-dir <folder> [--listen <address:port>] [--cert <file> --key <file> | --behind-proxy] [--folders <folder;folder>]")?);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let address: SocketAddr = option("--listen").unwrap_or_else(|| "127.0.0.1:47700".into()).parse().map_err(|_| "--listen needs an address such as 0.0.0.0:443")?;
     let tls = match (option("--cert"), option("--key")) {
@@ -815,12 +888,14 @@ pub async fn command(args: &[String]) -> Result<(), String> {
     if tls.is_none() && !address.ip().is_loopback() && !proxied {
         return Err("Other computers can reach this address, so give --cert and --key, or --behind-proxy if a proxy adds HTTPS.".into());
     }
-    let console = Arc::new(Console::new(Store::open(&dir.join("console.db"))?, tls.is_some() || proxied, proxied, dir.clone()));
+    let folders = option("--folders").map(|all| all.split(';').map(PathBuf::from).collect()).unwrap_or_default();
+    let console = Arc::new(Console::new(Store::open(&dir.join("console.db"))?, tls.is_some() || proxied, proxied, dir.clone(), folders));
     let listener = TcpListener::bind(address).await.map_err(|e| format!("Cannot listen on {address}: {e}"))?;
     println!("{}", json!({ "listening": listener.local_addr().map_err(|e| e.to_string())?.to_string() }));
     if console.store.is_new()? {
         println!("Setup code: {}", console.setup_code);
     }
+    tokio::spawn(console.clone().read_all_protected());
     tokio::spawn(siem::deliver_all(console.store.clone(), console.http.clone()));
     let (lists, source) = (console.clone(), option("--site-lists").unwrap_or_else(|| categories::SOURCE.into()));
     outside_url(&source)?;

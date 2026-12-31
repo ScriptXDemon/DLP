@@ -38,6 +38,7 @@ Status: `done` (built and tested), `built` (built, not tested against the real s
 | Assistant | tested with a stand-in model | the real local model |
 | MCP server | tested | |
 | Data anonymization | tested | |
+| Protected files, record lists and company sites by fingerprint (not in Dopamine) | tested | text copied from a page in a real browser |
 | Anti-tamper password, turning off from the console, diagnostics | tested | |
 | Install, uninstall, silent install, Intune | silent install and uninstall tested on a whole Windows 11 computer | Intune |
 | Fail open or closed | built | same |

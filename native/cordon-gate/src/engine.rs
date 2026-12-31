@@ -1,7 +1,8 @@
 use crate::{
+    agent::OWN_HOST,
     ai::Classifier,
     detect::{Detector, Finding, Scope, merge},
-    extract,
+    extract, origin,
     policy::{Mode, Policy, PolicyFile, current_user},
 };
 use serde::Serialize;
@@ -12,7 +13,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, RwLock},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const AUDIT_LIMIT: u64 = 10 * 1024 * 1024;
@@ -61,6 +62,8 @@ pub struct Engine {
     /// Compiled for the person signed in.
     detector: RwLock<Arc<Detector>>,
     people: Vec<String>,
+    /// Inside the app on a company laptop: the way to the agent, which alone holds the fingerprints.
+    pub agent: Option<reqwest::Client>,
     approvals: Mutex<Approvals>,
     pub classifier: Classifier,
     pub file: PolicyFile,
@@ -96,6 +99,7 @@ impl Engine {
             sink,
             policy: RwLock::new(policy),
             people,
+            agent: None,
             approvals: Mutex::default(),
             detector: RwLock::new(Arc::new(detector)),
             classifier: Classifier::new(),
@@ -180,13 +184,34 @@ impl Engine {
         }
     }
 
+    /// The parts of a text that come from protected company files and records.
+    pub async fn copies(&self, text: &str) -> Result<Vec<origin::Copy>, String> {
+        if text.is_empty() || !self.detector().policy().enabled("protected_data") {
+            return Ok(Vec::new());
+        }
+        let Some(http) = &self.agent else {
+            let (index, text) = (origin::current(), text.to_owned());
+            if index.is_empty() {
+                return Ok(Vec::new());
+            }
+            return tokio::task::spawn_blocking(move || index.copies(&text)).await.map_err(|_| "The comparison with company files failed.".into());
+        };
+        let asked = http.post(format!("http://{OWN_HOST}/copies")).header("x-cordon", "1").timeout(Duration::from_secs(60)).body(text.to_owned()).send();
+        let failed = |e: reqwest::Error| format!("Your company's Cordon agent did not compare this with company files: {}", e.without_url());
+        let reply = asked.await.map_err(failed)?;
+        // An agent from before this version holds no fingerprints.
+        if reply.status() == 404 {
+            return Ok(Vec::new());
+        }
+        let copies: Vec<origin::Copy> = reply.error_for_status().map_err(failed)?.json().await.map_err(failed)?;
+        if copies.iter().all(|copy| text.get(copy.start..copy.end).is_some()) { Ok(copies) } else { Err("The agent's comparison with company files was damaged.".into()) }
+    }
+
     pub async fn check_text(&self, text: &str) -> Checked {
         let detector = self.detector();
         let mut findings = detector.scan(text, Scope::Full);
-        let more = match self.classifier.scan(&detector, text).await {
-            Ok(more) => Ok(more),
-            Err(error) => self.unfinished(error, text.len()),
-        };
+        let (more, copies) = tokio::join!(self.classifier.scan(&detector, text), self.copies(text));
+        let more = more.or_else(|error| self.unfinished(error, text.len()));
         let mut unfinished = Vec::new();
         let error = match more {
             // Covers the whole text, so merging it would hide everything the rules found.
@@ -200,6 +225,14 @@ impl Engine {
                 None
             }
             Err(error) => Some(error),
+        };
+        // Never let through as "could not be checked": the agent runs on this same computer.
+        let error = match copies {
+            Ok(copies) => {
+                findings = detector.with_copies(text, findings, copies);
+                error
+            }
+            Err(failed) => error.or(Some(failed)),
         };
         self.settle(text, &mut findings);
         self.settle(text, &mut unfinished);

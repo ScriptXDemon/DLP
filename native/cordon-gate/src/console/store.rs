@@ -1,5 +1,9 @@
 //! The console's database. One file, one connection: a write takes well under a millisecond.
-use crate::{policy::Policy, random_bytes};
+use crate::{
+    origin::{Item, Kind, LIMIT},
+    policy::Policy,
+    random_bytes,
+};
 use aws_lc_rs::pbkdf2;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value as Sql};
 use serde_json::{Map, Value, json};
@@ -28,6 +32,7 @@ CREATE TABLE IF NOT EXISTS usage (tenant INTEGER NOT NULL REFERENCES tenants ON 
 CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant INTEGER NOT NULL REFERENCES tenants ON DELETE CASCADE, at INTEGER NOT NULL, actor TEXT NOT NULL, area TEXT NOT NULL, action TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS log_at ON log (tenant, at);
 CREATE TABLE IF NOT EXISTS files (tenant INTEGER NOT NULL REFERENCES tenants ON DELETE CASCADE, provider TEXT NOT NULL, drive TEXT NOT NULL, item TEXT NOT NULL, owner TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, changed TEXT NOT NULL, sharing TEXT NOT NULL, people TEXT NOT NULL, findings TEXT NOT NULL, problem TEXT, status TEXT NOT NULL, comments TEXT NOT NULL, seen INTEGER NOT NULL, PRIMARY KEY (tenant, provider, drive, item));
+CREATE TABLE IF NOT EXISTS protected (id INTEGER PRIMARY KEY AUTOINCREMENT, tenant INTEGER NOT NULL REFERENCES tenants ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL, origin TEXT NOT NULL, place TEXT NOT NULL, changed TEXT NOT NULL, at INTEGER NOT NULL, who TEXT NOT NULL, count INTEGER NOT NULL, need INTEGER NOT NULL, problem TEXT, body BLOB NOT NULL, UNIQUE (tenant, place));
 CREATE TABLE IF NOT EXISTS cursors (tenant INTEGER NOT NULL REFERENCES tenants ON DELETE CASCADE, drive TEXT NOT NULL, place TEXT NOT NULL, PRIMARY KEY (tenant, drive));
 ";
 
@@ -527,14 +532,14 @@ impl Store {
     pub fn overview(&self, tenant: i64, days: i64) -> Result<Value> {
         let since = now() - days * DAY;
         let count = |column: &str| {
-            self.rows(&format!("SELECT {column}, COUNT(*) FROM events WHERE tenant = ? AND at >= ? GROUP BY 1 ORDER BY 2 DESC LIMIT 10"), params![tenant, since], &["name", "count"])
+            self.rows(&format!("SELECT {column}, COUNT(*) FROM events WHERE tenant = ? AND at >= ? AND action NOT IN ('protected', 'found') GROUP BY 1 ORDER BY 2 DESC LIMIT 10"), params![tenant, since], &["name", "count"])
         };
         Ok(json!({
             "actions": count("action")?,
             "apps": count("app")?,
             "users": count("user")?,
             "days": self.rows("SELECT at / 86400000, action, COUNT(*) FROM events WHERE tenant = ? AND at >= ? GROUP BY 1, 2 ORDER BY 1", params![tenant, since], &["day", "action", "count"])?,
-            "categories": self.rows("SELECT json_extract(f.value, '$.category'), COUNT(DISTINCT e.id) FROM events e, json_each(e.findings) f WHERE e.tenant = ? AND e.at >= ? GROUP BY 1 ORDER BY 2 DESC", params![tenant, since], &["name", "count"])?,
+            "categories": self.rows("SELECT json_extract(f.value, '$.category'), COUNT(DISTINCT e.id) FROM events e, json_each(e.findings) f WHERE e.tenant = ? AND e.at >= ? AND e.action <> 'found' GROUP BY 1 ORDER BY 2 DESC", params![tenant, since], &["name", "count"])?,
             "devices": self.rows("SELECT COUNT(*), SUM(last_seen > ?2), SUM(disabled) FROM devices WHERE tenant = ?1", params![tenant, now() - DAY], &["all", "active", "disabled"])?[0],
         }))
     }
@@ -571,6 +576,53 @@ impl Store {
              ORDER BY findings = '[]', sharing = 'public' DESC, sharing = 'external' DESC, seen DESC LIMIT 1000"
         );
         self.rows(&query, params![tenant, sharing, status, text], FILE_COLUMNS)
+    }
+
+    // Protected files and lists: fingerprints only, never the text
+
+    pub fn protected(&self, tenant: i64) -> Result<Vec<Value>> {
+        self.rows("SELECT id, kind, name, origin, place, changed, at, who, count, problem FROM protected WHERE tenant = ? ORDER BY problem IS NULL, at DESC, id DESC", [tenant], &["id", "kind", "name", "origin", "place", "changed", "at", "who", "count", "problem"])
+    }
+
+    /// Everything that can be compared with, for the laptops.
+    pub fn prints(&self, tenant: i64) -> Result<Vec<(Item, Vec<u8>)>> {
+        let db = self.db();
+        let mut statement = db.prepare("SELECT id, kind, name, origin, count, need, body FROM protected WHERE tenant = ? AND count > 0 ORDER BY id").map_err(sql)?;
+        let rows = statement.query_map([tenant], |row| {
+            let kind = Kind::parse(&row.get::<_, String>(1)?).unwrap_or(Kind::File);
+            Ok((Item { id: row.get(0)?, kind, name: row.get(2)?, origin: row.get(3)?, count: row.get(4)?, need: row.get(5)? }, row.get(6)?))
+        });
+        rows.map_err(sql)?.collect::<rusqlite::Result<_>>().map_err(sql)
+    }
+
+    /// Adds an item, or replaces what was known about the same place. An empty body says why with `problem`.
+    pub fn protect(&self, tenant: i64, item: &Item, place: &str, changed: &str, who: &str, problem: Option<&str>, body: &[u8]) -> Result<()> {
+        let db = self.db();
+        let used: i64 = db.query_row("SELECT COALESCE(SUM(count), 0) FROM protected WHERE tenant = ? AND place <> ?", params![tenant, place], |row| row.get(0)).map_err(sql)?;
+        if used as usize + item.count > LIMIT {
+            return Err("There is no room for more protected data. Remove files or lists that are no longer secret.".into());
+        }
+        db.execute(
+            "INSERT INTO protected (tenant, kind, name, origin, place, changed, at, who, count, need, problem, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT (tenant, place) DO UPDATE SET kind = excluded.kind, name = excluded.name, origin = excluded.origin, changed = excluded.changed, at = excluded.at, who = excluded.who, count = excluded.count, need = excluded.need, problem = excluded.problem, body = excluded.body",
+            params![tenant, json!(item.kind).as_str(), item.name, item.origin, place, changed, now(), who, item.count, item.need, problem, body],
+        )
+        .map(drop)
+        .map_err(sql)
+    }
+
+    /// Changes whether a file is secret or harmless wording. Lists stay lists.
+    pub fn set_protected(&self, tenant: i64, id: i64, kind: Kind) -> Result<bool> {
+        self.run("UPDATE protected SET kind = ? WHERE tenant = ? AND id = ? AND kind <> 'records'", params![json!(kind).as_str(), tenant, id]).map(|changed| changed > 0)
+    }
+
+    pub fn unprotect(&self, tenant: i64, id: i64) -> Result<()> {
+        self.run("DELETE FROM protected WHERE tenant = ? AND id = ?", params![tenant, id]).map(drop)
+    }
+
+    /// Forgets what came from a folder or site that is no longer a source.
+    pub fn unprotect_origin(&self, tenant: i64, origin: &str) -> Result<()> {
+        self.run("DELETE FROM protected WHERE tenant = ? AND origin = ?", params![tenant, origin]).map(drop)
     }
 
     pub fn cursor(&self, tenant: i64, drive: &str) -> Result<Option<String>> {

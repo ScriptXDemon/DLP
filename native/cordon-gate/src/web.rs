@@ -36,7 +36,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
     headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or("")
 }
 
-fn parameter(source: &str, name: &str) -> Option<String> {
+pub fn parameter(source: &str, name: &str) -> Option<String> {
     let at = source.to_ascii_lowercase().find(&format!("{name}="))? + name.len() + 1;
     let rest = &source[at..];
     let value = match rest.strip_prefix('"') {

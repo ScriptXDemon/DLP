@@ -32,7 +32,9 @@ pub async fn engine(data_dir: &Path, port: u16) -> Result<Arc<Engine>, String> {
     let first = first.map_err(|e| format!("Your company's Cordon agent is not running, so its rules are not known. {e}"))?;
     let (sink, mut events) = tokio::sync::mpsc::unbounded_channel();
     let file = PolicyFile { path: home().join("cordon-agent.exe"), managed: true };
-    let engine = Arc::new(Engine::for_people(data_dir, file, first, Vec::new(), Some(sink))?);
+    let mut engine = Engine::for_people(data_dir, file, first, Vec::new(), Some(sink))?;
+    engine.agent = Some(http.clone());
+    let engine = Arc::new(engine);
 
     let (sender, own) = (http.clone(), engine.clone());
     tokio::spawn(async move {

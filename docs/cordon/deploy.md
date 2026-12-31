@@ -58,7 +58,21 @@ Fixed rules find cards, passwords and marked documents. Only a model finds a pri
 - Text in one message or file is read in full up to about 960,000 characters. Longer text is refused. From a longer table the model reads the start of every sheet, a sample of the rest and the rows with the most unusual words, while the fixed rules read every row.
 - When the model does not answer, nothing is sent. Run two servers if people depend on it, and enter both addresses with a comma between them.
 
-## 5. Updates
+## 5. Protect your own files and records
+
+Open Protected data in the console. Cordon then recognises these files and records on every laptop, also when only a part was copied into another text or saved as another kind of file.
+
+- **Files:** upload them, or name folders that the console reads every hour. Start the console with `--folders "D:\Contracts;\\server\plans"` to say where companies may read; the account that runs the console needs access.
+- **Record lists:** a CSV or Excel file with headings in the first row, such as customers or staff. A text is stopped when it holds two values of the same row close together. Values that stand in more than 20 rows, such as a city, do not count.
+- **Company sites:** for example `crm.example.com`. The agent opens connections to these sites. Files people download there, and text they copy from the pages, are protected from then on. It takes some seconds until all laptops know a new file.
+- **Harmless wording:** mark files such as your standard contract as harmless, so that their text does not stop every document that contains it.
+- **Copies on laptops:** when turned on, each laptop looks once a day through the Desktop, Documents, Downloads and OneDrive folders and reports copies. It does not delete anything.
+
+"Where it went" shows who took a file, where copies lie and where somebody tried to send it. The console and the laptops keep fingerprints only, never the text.
+
+About 20 copied words in a row are always enough; fewer can go unnoticed. Cordon does not recognise a text that was translated or retold; the language model judges those. One company can keep 4 million fingerprints, about 32 million characters of files.
+
+## 6. Updates
 
 Make a release key once and keep it off the console server. Someone who has only the console cannot make laptops run another program.
 
@@ -74,6 +88,8 @@ cordon-gate agent release --key release.key --exe cordon-gate.exe --version 0.2.
 
 Laptops look for a newer version every hour.
 
+Laptops and apps older than 0.1.25 refuse a policy that names "Copies of protected company files and records" and keep their last one. Update them before you save a policy in a newer console.
+
 ## When something is wrong
 
 - `cordon-agent agent diagnose` shows the state of the agent and its connection to the console.
@@ -88,4 +104,5 @@ Laptops look for a newer version every hour.
 - A program that ignores the Windows proxy settings is not checked unless you refuse direct connections (see 3).
 - Programs inside a virtual machine or WSL are not ended, and their traffic may go around the agent. Do not allow either on laptops where this matters.
 - An AI program nobody has heard of is not ended, but its traffic to known AI services is refused.
+- Copying to a USB stick and printing are not checked.
 - No program stops a photo of the screen.

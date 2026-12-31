@@ -1,6 +1,8 @@
 mod agent;
 mod ai;
 mod categories;
+#[cfg(windows)]
+mod clipboard;
 mod company;
 mod console;
 mod detect;
@@ -10,6 +12,7 @@ mod engine;
 mod extract;
 mod install;
 mod malware;
+mod origin;
 mod policy;
 mod programs;
 mod service;

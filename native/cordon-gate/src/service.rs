@@ -1,7 +1,7 @@
 //! Runs the agent: its files, its certificate and its link to the console.
 use crate::{
     agent::{Agent, Handler, Policies},
-    Way, categories, install, new_ca, programs, proxy, write_ca_bundle,
+    Way, categories, install, new_ca, origin, programs, proxy, write_ca_bundle,
 };
 use hudsucker::{certificate_authority::RcgenAuthority, rcgen::KeyPair};
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,8 @@ pub struct Orders {
     /// The hash of the password that allows turning the agent off or removing it.
     tamper: Option<String>,
     fail_closed: Option<bool>,
+    /// The hash of the fingerprints this laptop should check with.
+    protected: Option<String>,
 }
 
 pub fn read_json<T: Default + for<'a> Deserialize<'a>>(path: &Path) -> Result<T, String> {
@@ -146,6 +148,8 @@ pub async fn run(dir: PathBuf, port: Option<u16>, programs_in: Option<PathBuf>) 
             tokio::spawn(update(link.clone(), config.update_key.clone()));
         }
         tokio::spawn(site_lists(agent.clone(), link.clone(), dir.clone()));
+        tokio::spawn(fingerprints(link.clone(), dir.clone()));
+        tokio::spawn(find_copies(agent.clone(), dir.clone()));
         tokio::spawn(follow(agent.clone(), link, orders, dir, port));
     }
     let handler = Handler::new(agent.clone());
@@ -284,6 +288,90 @@ async fn site_lists(agent: Arc<Agent>, link: Arc<Link>, dir: PathBuf) {
     }
 }
 
+/// Keeps the fingerprints of protected company files. Those on disk work before the console answers.
+async fn fingerprints(link: Arc<Link>, dir: PathBuf) {
+    let file = dir.join("protected.bin");
+    let digest = |packed: &[u8]| crate::console::store::hex(&Sha256::digest(packed));
+    let mut have = String::new();
+    if let Ok(packed) = std::fs::read(&file)
+        && origin::load(&packed)
+    {
+        have = digest(&packed);
+    }
+    loop {
+        let wanted = read_json::<Orders>(&dir.join("orders.json")).unwrap_or_default().protected.unwrap_or_default();
+        if wanted != have && !wanted.is_empty() {
+            let asked = link.http.post(format!("{}/agent/protected", link.console)).bearer_auth(&link.key).timeout(Duration::from_secs(600)).send().await;
+            if let Ok(reply) = asked
+                && reply.status().is_success()
+                && let Ok(packed) = reply.bytes().await
+                && origin::load(&packed)
+            {
+                have = digest(&packed);
+                let pending = file.with_extension("part");
+                let _ = std::fs::write(&pending, &packed).and_then(|()| std::fs::rename(&pending, &file));
+            } else {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+const READABLE: &[&str] = &["csv", "docx", "eml", "htm", "html", "md", "pdf", "pptx", "txt", "xls", "xlsx", "zip"];
+
+/// Once a day, looks for copies of protected files on people's desktops and in their documents and downloads.
+async fn find_copies(agent: Arc<Agent>, dir: PathBuf) {
+    let users = std::env::var("SystemDrive").map_or_else(|_| PathBuf::from("/home"), |drive| PathBuf::from(drive + r"\Users"));
+    let seen_file = dir.join("copies.json");
+    loop {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        let last = std::fs::metadata(&seen_file).and_then(|m| m.modified()).ok().and_then(|at| at.elapsed().ok());
+        if !origin::current().looks_for_copies() || last.is_some_and(|age| age < Duration::from_secs(86_400)) {
+            continue;
+        }
+        let old: HashMap<String, Vec<i64>> = read_json(&seen_file).unwrap_or_default();
+        let mut now: HashMap<String, Vec<i64>> = HashMap::new();
+        for home in std::fs::read_dir(&users).into_iter().flatten().flatten() {
+            let user = home.file_name().to_string_lossy().into_owned();
+            let folders = std::fs::read_dir(home.path()).into_iter().flatten().flatten().filter(|folder| {
+                let name = folder.file_name().to_string_lossy().into_owned();
+                ["Desktop", "Documents", "Downloads"].contains(&name.as_str()) || name.starts_with("OneDrive")
+            });
+            for folder in folders.collect::<Vec<_>>() {
+                for path in origin::files_in(&folder.path()) {
+                    let kind = path.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+                    if !READABLE.contains(&kind.as_str()) {
+                        continue;
+                    }
+                    let own = path.clone();
+                    let copies = tokio::task::spawn_blocking(move || {
+                        let bytes = std::fs::read(&own).ok()?;
+                        Some(origin::current().copies(&crate::extract::extract(&own.to_string_lossy(), &bytes, false).ok()?.text))
+                    });
+                    let copies = copies.await.ok().flatten().unwrap_or_default();
+                    // Nobody is waiting, so people's own work comes first.
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    if copies.is_empty() {
+                        continue;
+                    }
+                    let path = path.to_string_lossy().into_owned();
+                    let mut items: Vec<i64> = copies.iter().map(|copy| copy.item).collect();
+                    items.sort_unstable();
+                    items.dedup();
+                    if old.get(&path) != Some(&items) {
+                        agent.found_copies(&user, &path, &copies);
+                    }
+                    now.insert(path, items);
+                }
+            }
+        }
+        if let Err(error) = write_json(&seen_file, &now) {
+            eprintln!("{error}");
+        }
+    }
+}
+
 async fn update(link: Arc<Link>, key: String) {
     loop {
         tokio::time::sleep(Duration::from_secs(3600)).await;
@@ -334,9 +422,14 @@ async fn report(agent: Arc<Agent>, link: Arc<Link>, queue: Arc<Mutex<PathBuf>>, 
             }
         }
         let Ok(raw) = std::fs::read_to_string(&sending) else { continue };
-        let (usage, events): (Vec<Value>, Vec<Value>) = raw.lines().filter_map(|line| serde_json::from_str(line).ok()).partition(|row: &Value| row["usage"].is_object());
+        let rows = raw.lines().filter_map(|line| serde_json::from_str(line).ok());
+        let (learned, rows): (Vec<Value>, Vec<Value>) = rows.partition(|row: &Value| row["learned"].is_object());
+        let (usage, events): (Vec<Value>, Vec<Value>) = rows.into_iter().partition(|row| row["usage"].is_object());
         let usage: Vec<_> = usage.into_iter().map(|row| row["usage"].clone()).collect();
         let mut sent = true;
+        for row in &learned {
+            sent &= link.post("learn", &row["learned"]).await.is_ok();
+        }
         // shortcut: a lost answer repeats a batch, give batches ids if duplicates show up in reports
         for (at, batch) in events.chunks(500).enumerate().chain((events.is_empty()).then_some((0, &[][..]))) {
             let rows = if at == 0 { usage.as_slice() } else { &[] };

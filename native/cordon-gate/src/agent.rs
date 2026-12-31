@@ -2,6 +2,7 @@
 use crate::{
     detect::Finding,
     engine::{Engine, Sink, Source},
+    extract, origin,
     policy::{Mode, Policy, PolicyFile, is_local_url, site_matches},
     random_bytes,
     sites::{App, Kind, app_for, app_on_host, has_account_limit, limit_accounts},
@@ -11,10 +12,10 @@ use crate::{
 };
 use http_body_util::{BodyExt, Full, Limited, combinators::BoxBody};
 use hudsucker::{
-    Body, HttpContext, HttpHandler, RequestOrResponse, WebSocketContext, WebSocketHandler, decode_request,
+    Body, HttpContext, HttpHandler, RequestOrResponse, WebSocketContext, WebSocketHandler, decode_request, decode_response,
     hyper::{
         Method, Request, Response, StatusCode,
-        header::{ACCEPT, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, LOCATION, TRANSFER_ENCODING, UPGRADE},
+        header::{ACCEPT, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, HeaderValue, LOCATION, TRANSFER_ENCODING, UPGRADE},
     },
     tokio_tungstenite::tungstenite::Message,
 };
@@ -34,6 +35,8 @@ use std::{
 /// Answered by the agent itself; the name exists nowhere else.
 pub const OWN_HOST: &str = "cordon.agent";
 const MAX_BODY: usize = 96 * 1024 * 1024;
+/// More than any file the check opens can expand to.
+const MAX_TEXT: usize = 256 * 1024 * 1024;
 const NOTICES: usize = 200;
 const NOTICE_LIFE: Duration = Duration::from_secs(15 * 60);
 /// Pages send a prompt several times: while typing, before and at the send.
@@ -237,6 +240,32 @@ impl Agent {
         })
     }
 
+    /// Protects a text from a company site from now on, and records who took it.
+    fn learn(&self, who: &Who, host: String, name: String, text: &str, how: &str) {
+        let Some(prints) = origin::current().learn(text) else { return };
+        let user = self.shown(who);
+        // Waits with the events until the console answers.
+        let _ = self.sink.send(json!({ "learned": { "name": name, "host": host, "user": user, "prints": prints } }));
+        if let Ok(engine) = self.engine(who) {
+            let source = Source { place: host, user, process: who.process.clone(), file: name, ..Source::default() };
+            engine.audit(&source, "protected", &[], Some(how), false);
+        }
+    }
+
+    /// Records where on this laptop copies of protected files lie.
+    pub fn found_copies(&self, user: &str, path: &str, copies: &[origin::Copy]) {
+        let who = Who { user: user.into(), ..Who::default() };
+        let mut labels: Vec<_> = copies.iter().map(|copy| copy.label.as_str()).collect();
+        labels.dedup();
+        // The path names the person, so it goes the same way as the name.
+        let anonymize = self.policy_for(user).anonymize;
+        let file = if anonymize { path.rsplit(['\\', '/']).next().unwrap_or("") } else { path };
+        if let Ok(engine) = self.engine(&Who::default()) {
+            let findings: Vec<_> = copies.iter().take(20).map(|copy| Finding { category: "protected_data".into(), label: copy.label.clone(), sample: copy.about.clone().unwrap_or_default(), source: "origin", redactable: false, mode: Mode::Monitor, start: 0, end: 0 }).collect();
+            engine.audit(&Source { place: "this computer".into(), user: self.shown(&who), file: file.into(), ..Source::default() }, "found", &findings, None, false);
+        }
+    }
+
     pub fn users(&self) -> Vec<String> {
         self.engines.lock().unwrap().keys().filter(|user| !user.is_empty()).cloned().collect()
     }
@@ -374,7 +403,7 @@ impl Agent {
                     .filter(|n| n.number > after && n.user == who.user)
                     .map(|n| json!({ "number": n.number, "app": n.app, "action": n.action, "title": n.title(), "lines": n.lines, "page": format!("https://{OWN_HOST}/notice/{}", n.token) }))
                     .collect();
-                answer(StatusCode::OK, "application/json", json!({ "last": notices.last, "notices": list }).to_string())
+                answer(StatusCode::OK, "application/json", json!({ "last": notices.last, "notices": list, "sites": origin::current().sites() }).to_string())
             }
             (&Method::GET, ["policy"]) if req.headers().contains_key("x-cordon") => answer(StatusCode::OK, "application/json", json!(policy).to_string()),
             (&Method::POST, ["events"]) if req.headers().contains_key("x-cordon") => {
@@ -389,6 +418,23 @@ impl Agent {
                     event["app"] = json!("Cordon");
                 }
                 let _ = self.sink.send(event);
+                answer(StatusCode::OK, "application/json", "{}".into())
+            }
+            (&Method::POST, ["copies"]) if req.headers().contains_key("x-cordon") => {
+                let body = Limited::new(req.into_body(), MAX_TEXT).collect().await.map(|body| body.to_bytes());
+                let Some(text) = body.ok().and_then(|bytes| String::from_utf8(bytes.into()).ok()) else {
+                    return answer(StatusCode::PAYLOAD_TOO_LARGE, "text/plain", String::new());
+                };
+                let found = tokio::task::spawn_blocking(move || origin::current().copies(&text)).await;
+                found.map_or_else(|_| answer(StatusCode::INTERNAL_SERVER_ERROR, "text/plain", String::new()), |found| answer(StatusCode::OK, "application/json", json!(found).to_string()))
+            }
+            // Only from this program's own watcher, or anybody could have any text blocked for the company.
+            (&Method::POST, ["copied"]) if req.headers().contains_key("x-cordon") && is_check(&who.path, &policy) => {
+                let body = Limited::new(req.into_body(), MAX_BODY).collect().await.map(|body| body.to_bytes());
+                let copy = body.ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).unwrap_or_default();
+                if let (Some(host), Some(text)) = (copy["host"].as_str().filter(|host| origin::current().is_origin(host)), copy["text"].as_str()) {
+                    self.learn(who, host.into(), format!("Text copied from {host}"), text, "Copied from a company site");
+                }
                 answer(StatusCode::OK, "application/json", "{}".into())
             }
             (&Method::GET, ["notice", token]) => {
@@ -601,11 +647,13 @@ pub struct Handler {
     counters: Option<Arc<Counters>>,
     /// Where the current request went, when its answer must be scanned.
     scan: Option<String>,
+    /// The company site and path a request went to, whose files are company data.
+    origin: Option<(String, String)>,
 }
 
 impl Handler {
     pub fn new(agent: Arc<Agent>) -> Self {
-        Self { agent, who: None, counters: None, scan: None }
+        Self { agent, who: None, counters: None, scan: None, origin: None }
     }
 
     fn who(&mut self, client: std::net::SocketAddr) -> Arc<Who> {
@@ -622,7 +670,7 @@ impl Handler {
         let ruled = policy.host_rule(host).is_some_and(|rule| rule.mode != Mode::Off);
         !self.agent.disabled.load(Ordering::Relaxed)
             && !bypassed
-            && (policy.inspect_all || ruled || has_account_limit(&policy.accounts, host) || app_on_host(host).is_some_and(|app| app.kind != Kind::Cloud) || wire::is_ai_host(host, &policy.extra_hosts))
+            && (policy.inspect_all || ruled || origin::current().is_origin(host) || has_account_limit(&policy.accounts, host) || app_on_host(host).is_some_and(|app| app.kind != Kind::Cloud) || wire::is_ai_host(host, &policy.extra_hosts))
     }
 
     async fn check(&mut self, who: &Who, host: &str, mut req: Request<Body>) -> RequestOrResponse {
@@ -687,6 +735,27 @@ impl Handler {
         Request::from_parts(parts, Body::from(Full::new(bytes))).into()
     }
 
+    /// Keeps a copy of a file on its way down from a company site, to know it again later. The person waits for nothing.
+    fn learned(&mut self, res: Response<Body>) -> Response<Body> {
+        let (Some((host, path)), Some(who)) = (self.origin.take(), self.who.clone()) else { return res };
+        let header = |name| res.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let (kind, about) = (header(CONTENT_TYPE).to_ascii_lowercase(), header(CONTENT_DISPOSITION));
+        let file = about.to_ascii_lowercase().starts_with("attachment") || ["pdf", "officedocument", "msword", "ms-excel", "ms-powerpoint", "csv", "octet-stream"].iter().any(|part| kind.contains(part));
+        if !file || res.status() != StatusCode::OK {
+            return res;
+        }
+        let name = crate::web::parameter(about, "filename").unwrap_or_else(|| path.rsplit('/').next().unwrap_or("").into());
+        let mut download = Download { agent: self.agent.clone(), who, host, name, encoding: res.headers().get(CONTENT_ENCODING).cloned(), bytes: Vec::new() };
+        res.map(|body| {
+            Body::from(BoxBody::new(body.map_frame(move |frame| {
+                if let Some(data) = frame.data_ref().filter(|data| download.bytes.len() + data.len() <= MAX_BODY) {
+                    download.bytes.extend_from_slice(data);
+                }
+                frame
+            })))
+        })
+    }
+
     /// Hands a downloaded file to the antivirus before the person gets it.
     async fn scanned(&mut self, res: Response<Body>) -> Response<Body> {
         let (Some(host), Some(who)) = (self.scan.take(), self.who.clone()) else { return res };
@@ -733,6 +802,36 @@ impl Handler {
     }
 }
 
+/// A file from a company site. Its end, also when the person breaks it off, starts the reading.
+struct Download {
+    agent: Arc<Agent>,
+    who: Arc<Who>,
+    host: String,
+    name: String,
+    encoding: Option<HeaderValue>,
+    bytes: Vec<u8>,
+}
+
+impl Drop for Download {
+    fn drop(&mut self) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+        let (agent, who, host, name, bytes) = (self.agent.clone(), self.who.clone(), std::mem::take(&mut self.host), std::mem::take(&mut self.name), std::mem::take(&mut self.bytes));
+        let mut packed = Response::new(Body::from(Full::new(bytes.into())));
+        if let Some(encoding) = self.encoding.take() {
+            packed.headers_mut().insert(CONTENT_ENCODING, encoding);
+        }
+        runtime.spawn(async move {
+            let Ok(plain) = decode_response(packed) else { return };
+            let Ok(body) = Limited::new(plain.into_body(), MAX_BODY).collect().await else { return };
+            let (bytes, label) = (body.to_bytes(), name.clone());
+            let read = tokio::task::spawn_blocking(move || extract::extract(&label, &bytes, false).ok()).await;
+            if let Ok(Some(content)) = read {
+                agent.learn(&who, host, name, &content.text, "Downloaded from a company site");
+            }
+        });
+    }
+}
+
 impl HttpHandler for Handler {
     async fn handle_request(&mut self, ctx: &HttpContext, req: Request<Body>) -> RequestOrResponse {
         // Windows asks for this directly, not as a proxy.
@@ -765,11 +864,13 @@ impl HttpHandler for Handler {
             };
         }
         self.scan = self.agent.policy_for(&who.user).malware_scan.then(|| host.clone());
+        self.origin = origin::current().is_origin(&host).then(|| (host.clone(), req.uri().path().to_owned()));
         self.check(&who, &host, req).await
     }
 
     async fn handle_response(&mut self, _: &HttpContext, res: Response<Body>) -> Response<Body> {
         let res = self.scanned(res).await;
+        let res = self.learned(res);
         let Some(counters) = self.counters.clone() else { return res };
         res.map(|body| {
             let counted = body.map_frame(move |frame| {

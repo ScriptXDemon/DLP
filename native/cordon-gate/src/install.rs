@@ -389,12 +389,28 @@ pub mod system {
         let proxy = reqwest::Proxy::http(format!("http://127.0.0.1:{port}")).map_err(|e| e.to_string())?;
         let http = reqwest::Client::builder().proxy(proxy).timeout(Duration::from_secs(5)).build().map_err(|e| e.to_string())?;
         let mut last = None;
+        let sites = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let (sender, mut copies) = tokio::sync::mpsc::unbounded_channel::<serde_json::Value>();
+        let known = sites.clone();
+        std::thread::spawn(move || {
+            crate::clipboard::watch(
+                |host| known.lock().unwrap().iter().any(|site| crate::policy::site_matches(site, host, "")),
+                |host, text| drop(sender.send(serde_json::json!({ "host": host, "text": text }))),
+            );
+        });
+        let own = http.clone();
+        tokio::spawn(async move {
+            while let Some(copy) = copies.recv().await {
+                let _ = own.post(format!("http://{}/copied", crate::agent::OWN_HOST)).header("x-cordon", "1").json(&copy).send().await;
+            }
+        });
         loop {
             let address = format!("http://{}/notices?after={}", crate::agent::OWN_HOST, last.unwrap_or(0));
             let reply = http.get(address).header("x-cordon", "1").send().await;
             if let Ok(reply) = reply
                 && let Ok(answer) = reply.json::<serde_json::Value>().await
             {
+                *sites.lock().unwrap() = serde_json::from_value(answer["sites"].clone()).unwrap_or_default();
                 let newest = answer["last"].as_u64().unwrap_or(0);
                 // The first answer only says where to start; its notices are old. So are all after a restart.
                 for notice in answer["notices"].as_array().into_iter().flatten().filter(|_| last.is_some()) {

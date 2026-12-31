@@ -17,7 +17,10 @@ use hudsucker::{
 };
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 const MAX_BODY: usize = 96 * 1024 * 1024;
 
@@ -137,16 +140,24 @@ pub struct Cleaned {
 /// Removes private data from a request body in place.
 pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Cleaned, String> {
     let detector = engine.detector();
-    let mut texts = Vec::new();
+    let (mut texts, mut all) = (Vec::new(), HashSet::new());
     let mut files: HashMap<[u8; 32], Vec<u8>> = HashMap::new();
-    walk(body, Zone::Data, false, &mut |item| match item {
+    walk(body, Zone::Data, false, &mut |item| {
+        // A reminder may quote a file the person attached, and two short values can be a whole record.
+        if let Item::Text(text, Zone::Data) = &item {
+            all.insert(text.to_string());
+        }
+        match item {
         // The CLI's own reminders are repeated in every request and hold no documents.
         Item::Text(text, Zone::Data) if text.len() >= 40 && !text.starts_with("<system-reminder>") => texts.push(text.clone()),
         Item::Text(..) => {}
         Item::Media { bytes, .. } => {
             files.insert(Sha256::digest(&bytes).into(), bytes);
         }
+        }
     });
+    let compared: Vec<_> = stream::iter(all).map(|text| async move { engine.copies(&text).await.map(|copies| (text, copies)) }).buffer_unordered(4).collect().await;
+    let copied = compared.into_iter().filter(|done| done.as_ref().map_or(true, |(_, copies)| !copies.is_empty())).collect::<Result<HashMap<_, _>, _>>()?;
     texts.sort_unstable();
     texts.dedup();
 
@@ -181,7 +192,11 @@ pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Cleaned, St
         if let Some(error) = checked.error {
             withheld.insert(key, error);
         } else if checked.findings.iter().any(|f| f.mode >= Mode::Warn) {
-            let mut labels: Vec<_> = checked.findings.iter().filter(|f| f.mode >= Mode::Warn).map(|f| f.label.clone()).collect();
+            let mut labels: Vec<_> = checked.findings.iter().filter(|f| f.mode >= Mode::Warn).map(|f| match f.category.as_str() {
+                // The name of a protected file is a secret of its own.
+                "protected_data" => "Protected company data".into(),
+                _ => f.label.clone(),
+            }).collect();
             labels.sort_unstable();
             labels.dedup();
             withheld.insert(key, format!("it contains private data ({})", labels.join(", ")));
@@ -197,6 +212,9 @@ pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Cleaned, St
                 found.extend(more.iter().cloned());
                 found = merge(found);
             }
+            if let Some(copies) = copied.get(text.as_str()).filter(|_| zone == Zone::Data) {
+                found = detector.with_copies(text, found, copies.clone());
+            }
             engine.settle(text, &mut found);
             let found = cleaned.sort(found);
             if found.is_empty() {
@@ -205,7 +223,7 @@ pub async fn clean(engine: &Arc<Engine>, body: &mut Value) -> Result<Cleaned, St
             *text = if found.iter().all(|f| f.redactable) {
                 detector.redact(text, &found)
             } else {
-                "[Withheld by Cordon: this content is marked confidential and was not sent.]".into()
+                "[Withheld by Cordon: this content is confidential and was not sent.]".into()
             };
         }
         Item::Media { block, bytes, text_type } => {
@@ -353,7 +371,11 @@ impl Gate {
                 return refuse(StatusCode::FORBIDDEN, "file uploads outside the chat cannot be checked, so this one was not sent.");
             }
             let text = String::from_utf8_lossy(&bytes);
-            let mut found = engine.detector().scan(&text, Scope::Full);
+            let copies = match engine.copies(&text).await {
+                Ok(copies) => copies,
+                Err(error) => return refuse(StatusCode::BAD_REQUEST, &format!("the privacy check could not finish, so nothing was sent. {error}")),
+            };
+            let mut found = engine.detector().with_copies(&text, engine.detector().scan(&text, Scope::Full), copies);
             engine.settle(&text, &mut found);
             let mut cleaned = Cleaned::default();
             let held = cleaned.sort(found);
