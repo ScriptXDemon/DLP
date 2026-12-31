@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 const SERVICE: &str = "CordonAgent";
 const APP_ID: &str = "Cordon.Agent";
 const ROOT_NAME: &str = "Cordon privacy gate";
+const BYPASS: &str = "<local>;localhost;127.0.0.1";
+const BLOCK: &str = "DefaultConnectionSettings";
 const LOCAL: &str = "localhost,127.0.0.1,::1";
 const POLICY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\CurrentVersion\Internet Settings";
 const INTERNET: [&str; 2] = [
@@ -63,10 +65,27 @@ fn proxy_steps(port: u16, closed: bool) -> Vec<Step> {
     for key in INTERNET {
         steps.push(number(key, "ProxyEnable", if closed { "1" } else { "0" }));
         steps.push(words(key, "ProxyServer", &address));
-        steps.push(words(key, "ProxyOverride", "<local>;localhost;127.0.0.1"));
+        steps.push(words(key, "ProxyOverride", BYPASS));
         steps.push(if closed { remove(key, "AutoConfigURL") } else { words(key, "AutoConfigURL", &script) });
+        let block = if closed { settings_block(3, &address, BYPASS, "") } else { settings_block(5, "", "", &script) };
+        steps.push(step(&["reg", "add", &format!(r"{key}\Connections"), "/v", BLOCK, "/t", "REG_BINARY", "/d", &block, "/f"]));
     }
+    // Named here too, so a browser does not depend on what Windows tells it.
+    let mode = if closed { format!(r#"{{"ProxyMode":"fixed_servers","ProxyServer":"{address}"}}"#) } else { format!(r#"{{"ProxyMode":"pac_script","ProxyPacUrl":"{script}"}}"#) };
+    steps.extend(BROWSERS.map(|browser| words(browser, "ProxySettings", &mode)));
     steps
+}
+
+/// What Windows goes by for the whole computer; it does not read the single values next to it. In
+/// hexadecimal: version, counter, flags (1 direct, 2 proxy, 4 script), then each text after its length.
+fn settings_block(flags: u32, proxy: &str, bypass: &str, script: &str) -> String {
+    let mut block: Vec<u8> = [0x46, 1, flags].into_iter().flat_map(u32::to_le_bytes).collect();
+    for text in [proxy, bypass, script] {
+        block.extend((text.len() as u32).to_le_bytes());
+        block.extend(text.as_bytes());
+    }
+    block.extend([0; 32]);
+    block.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub fn proxy_script(port: u16) -> String {
@@ -88,7 +107,6 @@ fn install_steps(dir: &Path, port: u16, closed: bool) -> Vec<Step> {
     steps.push(words(&format!(r"{FIREFOX}\Proxy"), "Mode", "system"));
     steps.push(number(&format!(r"{FIREFOX}\Proxy"), "Locked", "1"));
     for browser in BROWSERS {
-        steps.push(words(browser, "ProxySettings", r#"{"ProxyMode":"system"}"#));
         steps.push(number(browser, "QuicAllowed", "0"));
     }
     // Command-line tools read these instead of the Windows settings.
@@ -107,6 +125,7 @@ fn uninstall_steps() -> Vec<Step> {
     for key in INTERNET {
         steps.push(number(key, "ProxyEnable", "0"));
         steps.extend(["ProxyServer", "ProxyOverride", "AutoConfigURL"].map(|name| remove(key, name)));
+        steps.push(remove(&format!(r"{key}\Connections"), BLOCK));
     }
     steps.extend(VARIABLES.map(|name| remove(ENVIRONMENT, name)));
     steps.push(remove(&format!(r"{FIREFOX}\Certificates"), "ImportEnterpriseRoots"));
@@ -416,6 +435,9 @@ mod tests {
         let closed = proxy_steps(47_600, true);
         assert!(closed.iter().any(|s| s.contains(&"ProxyEnable".to_owned()) && s.contains(&"1".to_owned())));
         assert!(!closed.iter().any(|s| s[1] == "add" && s.contains(&"AutoConfigURL".to_owned())));
+        // "127.0.0.1:47600" is 15 bytes long; Windows 11 took this very block on a test computer.
+        assert!(closed.iter().any(|s| s.contains(&"REG_BINARY".to_owned()) && s.iter().any(|part| part.starts_with("4600000001000000030000000f0000003132372e302e302e313a3437363030"))));
+        assert!(closed.iter().any(|s| s.iter().any(|part| part == r#"{"ProxyMode":"fixed_servers","ProxyServer":"127.0.0.1:47600"}"#)));
         assert!(proxy_steps(47_600, false).iter().any(|s| s.contains(&"http://127.0.0.1:47600/proxy.pac".to_owned())));
     }
 

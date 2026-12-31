@@ -67,10 +67,10 @@ pub fn close(allowed: &[String]) -> Result<Closed, String> {
             one
         };
 
-        // Only people's programs: services of Windows, such as updates, keep their own way.
+        // Everybody's programs, however they were started, except services such as Windows updates.
         let mut people = PSECURITY_DESCRIPTOR::default();
         let mut length = 0u32;
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from("D:(A;;CC;;;IU)"), SDDL_REVISION_1, &mut people, Some(&mut length)).map_err(|e| e.to_string())?;
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from("D:(D;;CC;;;SY)(D;;CC;;;LS)(D;;CC;;;NS)(D;;CC;;;SU)(A;;CC;;;WD)"), SDDL_REVISION_1, &mut people, Some(&mut length)).map_err(|e| e.to_string())?;
         let mut people_blob = FWP_BYTE_BLOB { size: length, data: people.0.cast() };
 
         let mut result = Ok(());
