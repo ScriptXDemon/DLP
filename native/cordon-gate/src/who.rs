@@ -30,11 +30,12 @@ impl Who {
 #[cfg(windows)]
 pub mod system {
     use super::Who;
-    use std::{ffi::c_void, net::SocketAddr};
+    use std::{ffi::c_void, net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr}};
     use windows::{
+        Wdk::System::Threading::{NtQueryInformationProcess, PROCESSINFOCLASS},
         Win32::{
-            Foundation::{CloseHandle, HANDLE},
-            NetworkManagement::IpHelper::{GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, TCP_TABLE_OWNER_PID_CONNECTIONS},
+            Foundation::{CloseHandle, HANDLE, UNICODE_STRING},
+            NetworkManagement::IpHelper::{GetExtendedTcpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID, TCP_TABLE_CLASS, TCP_TABLE_OWNER_PID_CONNECTIONS, TCP_TABLE_OWNER_PID_LISTENER},
             Security::{GetTokenInformation, LookupAccountSidW, SID_NAME_USE, TOKEN_QUERY, TOKEN_USER, TokenUser},
             System::Threading::{OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
         },
@@ -42,17 +43,62 @@ pub mod system {
     };
 
     const IPV4: u32 = 2;
+    const IPV6: u32 = 23;
 
-    fn owner_of(client: SocketAddr) -> Option<u32> {
+    /// The number of rows, and then the rows.
+    fn table(family: u32, class: TCP_TABLE_CLASS) -> Option<Vec<u32>> {
         let mut size = 0u32;
         // SAFETY: the first call only asks for the size; the second gets a buffer of that size.
-        unsafe { GetExtendedTcpTable(None, &mut size, false, IPV4, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) };
+        unsafe { GetExtendedTcpTable(None, &mut size, false, family, class, 0) };
         // Connections open between the two calls, so leave room.
         size += 4096;
         let mut table = vec![0u32; size as usize / 4 + 1];
-        if unsafe { GetExtendedTcpTable(Some(table.as_mut_ptr().cast::<c_void>()), &mut size, false, IPV4, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) } != 0 {
-            return None;
+        (unsafe { GetExtendedTcpTable(Some(table.as_mut_ptr().cast::<c_void>()), &mut size, false, family, class, 0) } == 0).then_some(table)
+    }
+
+    /// Where programs on this computer wait for connections, as an address to reach them at, and the process.
+    pub fn listeners() -> Vec<(SocketAddr, u32)> {
+        let reach = |ip: IpAddr, port: u32| {
+            let ip = match ip {
+                IpAddr::V4(ip) if ip.is_unspecified() => Ipv4Addr::LOCALHOST.into(),
+                IpAddr::V6(ip) if ip.is_unspecified() => Ipv6Addr::LOCALHOST.into(),
+                ip => ip,
+            };
+            SocketAddr::new(ip, u16::from_be(port as u16))
+        };
+        let mut all = Vec::new();
+        if let Some(table) = table(IPV4, TCP_TABLE_OWNER_PID_LISTENER) {
+            // state, local address, local port, remote address, remote port, process
+            all.extend(table[1..].chunks_exact(size_of::<MIB_TCPROW_OWNER_PID>() / 4).take(table[0] as usize).map(|row| (reach(Ipv4Addr::from(row[1].to_ne_bytes()).into(), row[2]), row[5])));
         }
+        if let Some(table) = table(IPV6, TCP_TABLE_OWNER_PID_LISTENER) {
+            // local address (4), scope, local port, remote address (4), scope, remote port, state, process
+            all.extend(table[1..].chunks_exact(size_of::<MIB_TCP6ROW_OWNER_PID>() / 4).take(table[0] as usize).map(|row| {
+                let mut ip = [0u8; 16];
+                ip.chunks_exact_mut(4).zip(row).for_each(|(to, from)| to.copy_from_slice(&from.to_ne_bytes()));
+                (reach(Ipv6Addr::from(ip).into(), row[5]), row[13])
+            }));
+        }
+        all
+    }
+
+    /// The command a process was started with.
+    pub fn command_line(pid: u32) -> Option<String> {
+        const COMMAND_LINE: PROCESSINFOCLASS = PROCESSINFOCLASS(60);
+        // SAFETY: the buffer is aligned for UNICODE_STRING and its size is passed along; Windows makes
+        // the string point into the same buffer.
+        unsafe {
+            let process = Closing(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?);
+            let mut buffer = vec![0u64; 8_300];
+            let mut used = 0;
+            NtQueryInformationProcess(process.0, COMMAND_LINE, buffer.as_mut_ptr().cast(), size_of_val(buffer.as_slice()) as u32, &mut used).ok().ok()?;
+            let text = &*buffer.as_ptr().cast::<UNICODE_STRING>();
+            (!text.Buffer.is_null()).then(|| String::from_utf16_lossy(std::slice::from_raw_parts(text.Buffer.0, text.Length as usize / 2)))
+        }
+    }
+
+    fn owner_of(client: SocketAddr) -> Option<u32> {
+        let table = table(IPV4, TCP_TABLE_OWNER_PID_CONNECTIONS)?;
         let count = table[0] as usize;
         let words = size_of::<MIB_TCPROW_OWNER_PID>() / 4;
         table[1..].chunks_exact(words).take(count).find_map(|row| {

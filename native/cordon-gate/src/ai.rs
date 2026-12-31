@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
+    hash::{Hash, Hasher},
     sync::{Arc, LazyLock, Mutex, atomic::{AtomicUsize, Ordering}},
     time::Duration,
 };
@@ -20,6 +21,8 @@ const CHUNK: usize = 12_000;
 const OVERLAP: usize = 400;
 /// About 150,000 words. Past this the model reads a sample of a table and refuses other text.
 const MAX_CHUNKS: usize = 80;
+/// Of those, how many may hold the rows of a long table that are unlike the others.
+const MAX_ODD: usize = 30;
 const CONCURRENT: usize = 4;
 /// In tokens, about 25 findings.
 const MAX_ANSWER: u32 = 1024;
@@ -169,7 +172,7 @@ impl Classifier {
                 if !is_table(text) {
                     return Err(format!("The text is too long to be read in full ({} of at most {} thousand characters).", text.len() / 1000, MAX_CHUNKS * CHUNK / 1000));
                 }
-                parts = sample(parts);
+                parts = sample(parts, chunks(&odd_rows(text)));
             }
         }
         let quotes = self.answers(policy, key, parts.into_iter().map(|part| Value::from(format!("TEXT:\n<<<\n{part}\n>>>"))).collect()).await?;
@@ -364,15 +367,80 @@ fn is_table(text: &str) -> bool {
 }
 
 /// The rows of a table are alike, and the rules have read every one of them, so the model reads
-/// where each sheet starts and pieces from all over the rest.
-fn sample(mut parts: Vec<String>) -> Vec<String> {
+/// where each sheet starts, pieces from all over the rest, and the rows unlike the others.
+fn sample(mut parts: Vec<String>, mut odd: Vec<String>) -> Vec<String> {
     let start = format!("\n{SHEET}");
-    let mut picked: Vec<usize> = (0..parts.len()).filter(|n| *n == 0 || parts[*n].contains(&start)).take(MAX_CHUNKS / 2).collect();
-    let more = MAX_CHUNKS - picked.len();
+    odd.truncate(MAX_ODD);
+    let most = MAX_CHUNKS - odd.len();
+    let mut picked: Vec<usize> = (0..parts.len()).filter(|n| *n == 0 || parts[*n].contains(&start)).take(most / 2).collect();
+    let more = most - picked.len();
     picked.extend((1..=more).map(|n| n * (parts.len() - 1) / more));
     picked.sort_unstable();
     picked.dedup();
-    picked.into_iter().map(|n| std::mem::take(&mut parts[n])).collect()
+    picked.into_iter().map(|n| std::mem::take(&mut parts[n])).chain(odd).collect()
+}
+
+/// The rows with the most words that hardly any other row has, such as a remark in a stock list,
+/// under the headings of their sheets.
+/// shortcut: a private row made of ordinary words and other numbers does not stand out; only reading every row would show it
+fn odd_rows(text: &str) -> String {
+    // Counts by hash, so memory stays the same for any size. Two words in one place only look less rare.
+    const PLACES: usize = 1 << 22;
+    let words = |row: &str| -> Vec<usize> {
+        let mut words: Vec<usize> = row
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|word| word.chars().nth(2).is_some())
+            .map(|word| {
+                let mut hash = std::hash::DefaultHasher::new();
+                word.to_lowercase().hash(&mut hash);
+                hash.finish() as usize % PLACES
+            })
+            .collect();
+        words.sort_unstable();
+        words.dedup();
+        words
+    };
+    let mut rows_with = vec![0u8; PLACES];
+    for row in text.lines() {
+        for word in words(row) {
+            rows_with[word] = rows_with[word].saturating_add(1);
+        }
+    }
+    let rare: Vec<usize> = text.lines().map(|row| words(row).into_iter().filter(|word| rows_with[*word] <= 3).count()).collect();
+    let mut sorted = rare.clone();
+    sorted.sort_unstable();
+    let usual = sorted[sorted.len() / 2];
+    let rows: Vec<&str> = text.lines().collect();
+    let mut odd: Vec<usize> = (0..rows.len()).filter(|n| rare[*n] > usual).collect();
+    odd.sort_by_key(|n| std::cmp::Reverse(rare[*n]));
+    let mut room = MAX_ODD * CHUNK / 2;
+    odd.retain(|n| {
+        let fits = room > 0;
+        room = room.saturating_sub(rows[*n].len());
+        fits
+    });
+    odd.sort_unstable();
+
+    let (mut out, mut heading, mut told, mut next) = (String::new(), 0, usize::MAX, odd.into_iter().peekable());
+    for (n, row) in rows.iter().enumerate() {
+        if row.starts_with(SHEET) {
+            heading = n;
+        }
+        if next.next_if_eq(&n).is_none() {
+            continue;
+        }
+        if told != heading {
+            told = heading;
+            let lines = if rows[heading].starts_with(SHEET) { 2 } else { 1 };
+            for line in rows.iter().skip(heading).take(lines) {
+                out.push_str(&line[..line.floor_char_boundary(1_000)]);
+                out.push('\n');
+            }
+        }
+        out.push_str(row);
+        out.push('\n');
+    }
+    out
 }
 
 /// Cuts at line ends where it can. A piece from the middle of a table starts with its heading,
@@ -433,8 +501,15 @@ mod tests {
         assert!(chunks(&csv).iter().all(|part| part.starts_with("name,salary\n")));
         let long = chunks(&format!("{SHEET}Stock\nItem | Pieces\n{}{SHEET}Pay\nName | Salary\nRavi | 1200000\n", "Box | 7\n".repeat(300_000)));
         assert!(long.len() > MAX_CHUNKS);
-        let read = sample(long);
+        let read = sample(long, Vec::new());
         assert!(read.len() <= MAX_CHUNKS && read.len() > MAX_CHUNKS / 2 && read.iter().any(|part| part.contains("Ravi | 1200000")));
+        let secret = "Box77777,7,Please keep quiet: we buy Orbitron in March for 40 crore";
+        let stock: String = (0..200_000).map(|n| if n == 77_777 { format!("{secret}\n") } else { format!("Box{n},7,Shelf R{} north hall\n", n % 90) }).collect();
+        let odd = odd_rows(&format!("item,pieces,place\n{stock}"));
+        assert!(odd.starts_with("item,pieces,place\n") && odd.contains(secret) && odd.len() < 1_000, "{}", odd.len());
+        assert!(sample(chunks(&stock), chunks(&odd)).iter().any(|part| part.contains(secret)));
+        let sheets = odd_rows(&format!("{SHEET}Stock\nItem | Pieces\n{}{SHEET}Pay\nName | Salary\nRavi | 1200000\n", "Box | 7\n".repeat(300)));
+        assert!(sheets.contains("Sheet: Pay\nName | Salary\n"), "{sheets}");
         assert!(!is_table(&"We met, and then we left.\nNothing else happened that day.\n".repeat(30)));
     }
 

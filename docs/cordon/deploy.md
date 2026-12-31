@@ -41,7 +41,9 @@ In the console, open the base policy and set **AI outside Cordon** to Block. Sta
 
 - AI sites and AI services are refused in every browser and program. Signing in still works, because the tools inside Cordon sign in through the browser.
 - AI programs such as Claude Code, Codex, Cursor, Antigravity, T3 Code and Ollama are ended within a few seconds, also when the file was renamed. The same tools keep running inside Cordon.
-- A program your company needs goes under **Never opened**. If you run the checking model on laptops, add its program there too, such as `ollama.exe`.
+- AI tools that run inside Node.js or Python, such as Gemini CLI, are ended too.
+- Any other program that offers AI models to this computer is ended, whatever its name is. To find it, the agent asks each program that waits for connections for `/v1/models`. A model in Docker or WSL is not ended.
+- A program your company needs goes under **Never opened**. If you run the checking model on laptops with a known program, add that there too, such as `ollama.exe`. An unknown program at the address of the checking model is left alone.
 - **Refuse web connections that go around the laptop agent** also stops programs that ignore the Windows proxy. The agent recognizes the check inside the Cordon app by its hash. When the app has another version than the agent, add the hash of its `cordon-gate.exe` to the allowed versions first, or the app loses its connection.
 
 Try this on one spare laptop before you give it to everybody.
@@ -53,7 +55,7 @@ Fixed rules find cards, passwords and marked documents. Only a model finds a pri
 - For one laptop: any OpenAI-compatible server on that laptop.
 - For a company: one server with a graphics card. Set its address in the policy, with `https` and a key. A name that leads to an address on the internet is refused.
 - Turn on "The model can look at pictures" only for a model that can, such as Qwen 4 35B. Scans and screenshots then go to it as pictures as well as through text recognition.
-- Text in one message or file is read in full up to about 960,000 characters. Longer text is refused. From a longer table the model reads the start of every sheet and a sample of the rest, while the fixed rules read every row.
+- Text in one message or file is read in full up to about 960,000 characters. Longer text is refused. From a longer table the model reads the start of every sheet, a sample of the rest and the rows with the most unusual words, while the fixed rules read every row.
 - When the model does not answer, nothing is sent. Run two servers if people depend on it, and enter both addresses with a comma between them.
 
 ## 5. Updates

@@ -1,7 +1,8 @@
 //! Ends AI programs that run outside the Cordon app. The agent refuses their traffic as well, so a
 //! renamed or unknown program still gets nowhere.
 use crate::{agent::Agent, policy::Mode};
-use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}, sync::Arc, time::{Duration, SystemTime}};
+use serde_json::Value;
+use std::{collections::{HashMap, HashSet}, net::SocketAddr, path::{Path, PathBuf}, sync::Arc, time::{Duration, Instant, SystemTime}};
 
 pub struct Program {
     pub name: &'static str,
@@ -74,6 +75,116 @@ pub fn identify(file: &str, label: &Label) -> Option<&'static Program> {
         .or_else(|| if product.is_empty() && signer == "google llc" && label.bytes > 100_000_000 { find(&|p| p.name == "Antigravity") } else { None })
 }
 
+/// Programs that run other people's scripts, and AI tools by the script or module they are started with.
+const RUNNERS: &[&str] = &["node", "bun", "deno", "python", "pythonw", "python3", "py"];
+const SCRIPTS: &[(&str, &str)] = &[
+    ("\\@google\\gemini-cli\\", "Gemini"),
+    ("\\@openai\\codex\\", "Codex"),
+    ("\\@anthropic-ai\\claude-code\\", "Claude Code"),
+    ("\\@github\\copilot\\", "GitHub Copilot"),
+    ("\\@qwen-code\\qwen-code\\", "Qwen Code"),
+    ("\\@sourcegraph\\amp\\", "Amp"),
+    ("\\pi-coding-agent\\", "Pi"),
+    ("\\opencode-ai\\", "OpenCode"),
+    ("\\scripts\\aider", "Aider"),
+    ("\\scripts\\interpreter", "Open Interpreter"),
+];
+const MODULES: &[(&str, &str)] = &[("aider", "Aider"), ("interpreter", "Open Interpreter"), ("vllm", "vLLM"), ("llama_cpp", "llama.cpp"), ("sglang", "SGLang")];
+
+/// The AI tool a runner such as Node.js was started with.
+fn script(file: &str, command: &str) -> Option<&'static str> {
+    let file = file.to_ascii_lowercase();
+    if !RUNNERS.contains(&file.strip_suffix(".exe").unwrap_or(&file)) {
+        return None;
+    }
+    // Only the script itself counts, so an editor or `npm install` that names such a tool goes on.
+    let mut words = arguments(command).into_iter().skip(1);
+    while let Some(word) = words.next() {
+        if word == "-m" {
+            let module = words.next()?;
+            return MODULES.iter().find(|(name, _)| module == *name || module.strip_prefix(name).is_some_and(|rest| rest.starts_with('.'))).map(|(_, tool)| *tool);
+        }
+        if !word.starts_with('-') {
+            let word = word.replace('/', "\\");
+            return SCRIPTS.iter().find(|(part, _)| word.contains(part)).map(|(_, tool)| *tool);
+        }
+    }
+    None
+}
+
+/// The words of a command in lower case, without their quotes.
+fn arguments(command: &str) -> Vec<String> {
+    let (mut words, mut quoted) = (vec![String::new()], false);
+    for c in command.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            c if c.is_whitespace() && !quoted => words.push(String::new()),
+            c => words.last_mut().unwrap().extend(c.to_lowercase()),
+        }
+    }
+    words.retain(|word| !word.is_empty());
+    words
+}
+
+/// Whether an answer to `/v1/models` is a list of AI models.
+fn lists_models(answer: &Value) -> bool {
+    answer["data"].as_array().is_some_and(|models| models.iter().any(|model| model["id"].is_string() && (model["object"] == "model" || answer["object"] == "list")))
+}
+
+/// Asks a program that waits for connections whether it offers AI models. Whatever its name is, a local model must
+/// answer this for other programs to use it.
+async fn offers_models(http: &reqwest::Client, at: SocketAddr) -> bool {
+    let Ok(mut answer) = http.get(format!("http://{at}/v1/models")).timeout(Duration::from_secs(5)).send().await else { return false };
+    let mut body = Vec::new();
+    while let Ok(Some(part)) = answer.chunk().await {
+        body.extend_from_slice(&part);
+        if body.len() > 1_000_000 {
+            return false;
+        }
+    }
+    serde_json::from_slice(&body).is_ok_and(|answer| lists_models(&answer))
+}
+
+/// When to ask, in seconds after a program began to listen. A large model takes a while to load.
+const ASK_AFTER: [u64; 4] = [0, 10, 60, 300];
+/// These pass connections on for others, and ending them would end much more than a model.
+/// shortcut: a model in Docker or WSL goes on, end its container once a company asks for it
+const RELAYS: &[&str] = &["com.docker.backend.exe", "wslrelay.exe", "svchost.exe"];
+
+/// Ends unknown programs that offer AI models on this computer, except the model Cordon checks with.
+async fn watch_servers(agent: Arc<Agent>, only: Option<PathBuf>) {
+    let http = crate::ai::local_client();
+    let mut asked: HashMap<(SocketAddr, u32), (Instant, usize)> = HashMap::new();
+    loop {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        if !agent.limits_programs() {
+            asked.clear();
+            continue;
+        }
+        let listeners = system::listeners();
+        asked.retain(|at, _| listeners.contains(at));
+        let all = system::processes();
+        for (at, pid) in listeners {
+            let (since, times) = asked.entry((at, pid)).or_insert((Instant::now(), 0));
+            if pid == std::process::id() || agent.checks_with(at.port()) || ASK_AFTER.get(*times).is_none_or(|after| since.elapsed().as_secs() < *after) {
+                continue;
+            }
+            *times += 1;
+            let Some(who) = system::process(pid).filter(|who| !who.path.is_empty()) else { continue };
+            if only.as_ref().is_some_and(|folder| !Path::new(&who.path).starts_with(folder)) || RELAYS.iter().any(|name| who.process.eq_ignore_ascii_case(name)) || under_cordon(pid, &all) {
+                continue;
+            }
+            let (agent, http) = (agent.clone(), http.clone());
+            tokio::spawn(async move {
+                // The number may belong to another program by the time the answer is here.
+                if offers_models(&http, at).await && system::process(pid).as_ref() == Some(&who) && agent.outside_program(&who, "Local AI model") == Mode::Block {
+                    system::end(pid);
+                }
+            });
+        }
+    }
+}
+
 /// Whether `pid` runs under the Cordon app, which starts the same tools with its own check around them.
 /// shortcut: goes by the name `Cordon.exe`; a renamed parent keeps a tool alive but the agent still refuses its traffic
 fn under_cordon(pid: u32, all: &HashMap<u32, (u32, String)>) -> bool {
@@ -95,6 +206,7 @@ fn under_cordon(pid: u32, all: &HashMap<u32, (u32, String)>) -> bool {
 /// computer where other AI programs must keep running.
 /// shortcut: once a second, so a short command can finish first; its traffic is refused either way
 pub async fn watch(agent: Arc<Agent>, only: Option<PathBuf>) {
+    tokio::spawn(watch_servers(agent.clone(), only.clone()));
     let mut seen: HashSet<u32> = HashSet::new();
     let mut known: HashMap<String, (Option<SystemTime>, Option<&'static Program>)> = HashMap::new();
     loop {
@@ -122,10 +234,11 @@ pub async fn watch(agent: Arc<Agent>, only: Option<PathBuf>) {
                     program
                 }
             };
-            let Some(program) = program.filter(|_| !under_cordon(pid, &all)) else { continue };
+            let name = program.map(|program| program.name).or_else(|| script(&who.process, &system::command_line(pid).unwrap_or_default()));
+            let Some(name) = name.filter(|_| !under_cordon(pid, &all)) else { continue };
             // Looked at again next time, since the policy may turn stricter while it runs.
             seen.remove(&pid);
-            if agent.outside_program(&who, program.name) == Mode::Block {
+            if agent.outside_program(&who, name) == Mode::Block {
                 system::end(pid);
             }
         }
@@ -135,7 +248,7 @@ pub async fn watch(agent: Arc<Agent>, only: Option<PathBuf>) {
 #[cfg(windows)]
 mod system {
     use super::Label;
-    pub use crate::who::system::process;
+    pub use crate::who::system::{command_line, listeners, process};
     use crate::who::system::Closing;
     use std::{collections::HashMap, ffi::c_void};
     use windows::{
@@ -243,6 +356,12 @@ mod system {
     pub fn process(_: u32) -> Option<crate::who::Who> {
         None
     }
+    pub fn listeners() -> Vec<(std::net::SocketAddr, u32)> {
+        Vec::new()
+    }
+    pub fn command_line(_: u32) -> Option<String> {
+        None
+    }
     pub fn end(_: u32) {}
     pub fn label(_: &str) -> Label {
         Label::default()
@@ -268,6 +387,34 @@ mod tests {
         assert_eq!(named("goose.exe", "Goose Accounting 2024", "Goose Ltd"), None, "another product with a common name");
         assert_eq!(named("git.exe", "Git", "GitHub, Inc."), None);
         assert_eq!(named("chrome.exe", "Google Chrome", "Google LLC"), None);
+    }
+
+    #[test]
+    fn knows_ai_tools_inside_node_and_python() {
+        assert_eq!(script("node.exe", r#""C:\Program Files\nodejs\node.exe" --max-old-space-size=8192 "C:\Users\a b\npm\node_modules\@google\gemini-cli\bundle\gemini.js" -p hello"#), Some("Gemini"));
+        assert_eq!(script("node.exe", "node C:/x/node_modules/@openai/codex/bin/codex.js"), Some("Codex"));
+        assert_eq!(script("python.exe", "python -u -m vllm.entrypoints.openai.api_server"), Some("vLLM"));
+        assert_eq!(script("node.exe", r"node C:\npm\bin\npm-cli.js install C:\x\@google\gemini-cli\"), None);
+        assert_eq!(script("code.exe", r"code C:\x\@google\gemini-cli\readme.md"), None);
+        assert_eq!(script("python.exe", "python -m aiderlike"), None);
+        assert_eq!(script("node.exe", ""), None);
+    }
+
+    #[test]
+    fn knows_a_list_of_models() {
+        assert!(lists_models(&serde_json::json!({ "object": "list", "data": [{ "id": "Qwen4-35B", "object": "model" }] })));
+        assert!(!lists_models(&serde_json::json!({ "data": [{ "id": "user-7" }] })));
+        assert!(!lists_models(&serde_json::json!({ "object": "list", "data": [] })) && !lists_models(&serde_json::json!("ok")));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn finds_who_listens_and_how_it_was_started() {
+        for host in ["127.0.0.1:0", "[::1]:0"] {
+            let Ok(listener) = std::net::TcpListener::bind(host) else { continue };
+            assert!(system::listeners().contains(&(listener.local_addr().unwrap(), std::process::id())), "{host}");
+        }
+        assert!(system::command_line(std::process::id()).unwrap().contains("cordon_gate"));
     }
 
     #[test]

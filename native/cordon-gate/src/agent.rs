@@ -165,6 +165,14 @@ impl Agent {
         !self.disabled.load(Ordering::Relaxed) && policies.users.values().chain([&policies.default]).any(|p| p.other_ai != Mode::Off)
     }
 
+    /// Whether the company's own checking model answers at this port of this computer.
+    pub fn checks_with(&self, port: u16) -> bool {
+        let policies = self.policies.read().unwrap();
+        policies.users.values().chain([&policies.default]).filter(|p| p.ai.enabled).flat_map(|p| p.ai.url.split(',')).any(|url| {
+            reqwest::Url::parse(url.trim()).is_ok_and(|url| url.port_or_known_default() == Some(port) && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")))
+        })
+    }
+
     pub fn blocks_direct(&self) -> bool {
         let policies = self.policies.read().unwrap();
         !self.disabled.load(Ordering::Relaxed) && policies.users.values().chain([&policies.default]).any(|p| p.block_direct)
