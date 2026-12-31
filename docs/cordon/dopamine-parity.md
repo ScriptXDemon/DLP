@@ -25,6 +25,7 @@ Status: `done` (built and tested), `built` (built, not tested against the real s
 | File-sharing sites | tested with imitated uploads to Google Drive, OneDrive, Box, Dropbox and WeTransfer | the real sites while signed in |
 | Company-account control | refusing a signed-out ChatGPT request tested | needs business accounts at each service |
 | AI only in the Cordon app: other AI sites, services and programs refused | tested on a whole installed Windows 11 computer, with Chrome, Edge, Firefox, the Cordon app beside it and an employee without administrator rights | a person signed in at the screen |
+| AI in Docker and WSL closed (not in Dopamine) | tested | Windows Sandbox, VirtualBox, VMware |
 | Refusing web connections around the agent | tested on a whole installed Windows 11 computer | |
 | AI, MCP and cloud app usage | tested | |
 | Process name, block page, approval page | tested | |
