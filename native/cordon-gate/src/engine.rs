@@ -18,6 +18,8 @@ use std::{
 
 const AUDIT_LIMIT: u64 = 10 * 1024 * 1024;
 const EXTRACT_CACHE: usize = 64;
+/// In bytes, of all files in the cache together.
+const EXTRACT_BYTES: usize = 64 * 1024 * 1024;
 
 type Extracted = Arc<Result<extract::Content, String>>;
 
@@ -370,7 +372,8 @@ impl Engine {
         }
         let done = Arc::new(extract::extract(name, bytes, look));
         let mut cache = self.extracted.lock().unwrap();
-        if cache.len() >= EXTRACT_CACHE {
+        let size = |file: &Extracted| file.as_ref().as_ref().map_or(0, |content| content.text.len() + content.pictures.iter().map(Vec::len).sum::<usize>());
+        if cache.len() >= EXTRACT_CACHE || cache.values().map(size).sum::<usize>() + size(&done) > EXTRACT_BYTES {
             cache.clear();
         }
         cache.insert(key, done.clone());

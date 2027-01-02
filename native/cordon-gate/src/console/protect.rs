@@ -18,7 +18,7 @@ use std::{
 /// The packed fingerprints of one company, with their hash.
 pub type Packed = Arc<(String, Vec<u8>)>;
 
-const FILE_LIMIT: u64 = 64 * 1024 * 1024;
+const FILE_LIMIT: u64 = crate::extract::MAX_FILE as u64;
 
 fn list<'a>(settings: &'a Value, key: &str) -> Vec<&'a str> {
     settings["protect"][key].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::trim).filter(|line| !line.is_empty()).collect()
@@ -144,7 +144,7 @@ impl Console {
                 if old.is_some_and(|item| item["changed"] == changed.as_str()) {
                     continue;
                 }
-                let bytes = if about.len() > FILE_LIMIT { Err("it is larger than 64 MB".to_owned()) } else { std::fs::read(&path).map_err(|e| e.to_string()) };
+                let bytes = if about.len() > FILE_LIMIT { Err("it is larger than 200 MB".to_owned()) } else { std::fs::read(&path).map_err(|e| e.to_string()) };
                 // A file that somebody has open is read the next time.
                 let bytes = match bytes {
                     Ok(bytes) => bytes,

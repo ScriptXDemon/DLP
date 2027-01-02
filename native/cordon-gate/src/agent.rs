@@ -34,7 +34,10 @@ use std::{
 
 /// Answered by the agent itself; the name exists nowhere else.
 pub const OWN_HOST: &str = "cordon.agent";
-const MAX_BODY: usize = 96 * 1024 * 1024;
+/// A file of the largest size in base64, with room for the rest of the request.
+const MAX_BODY: usize = crate::extract::MAX_FILE / 2 * 3;
+/// Of a download, which the person waits for while the antivirus reads it.
+const MAX_DOWNLOAD: usize = 96 * 1024 * 1024;
 /// More than any file the check opens can expand to.
 const MAX_TEXT: usize = 256 * 1024 * 1024;
 const NOTICES: usize = 200;
@@ -335,7 +338,7 @@ impl Agent {
                     let checked = engine.check_file(name, bytes.clone()).await;
                     (name.as_str(), checked.findings, checked.error)
                 }
-                Piece::TooLarge { name } => match engine.unfinished(format!("{name} cannot be checked: it is larger than 64 MB."), 0) {
+                Piece::TooLarge { name } => match engine.unfinished(format!("{name} cannot be checked: it is larger than 200 MB, or its upload took too long."), 0) {
                     Ok(findings) => (name.as_str(), findings, None),
                     Err(error) => (name.as_str(), Vec::new(), Some(error)),
                 },
@@ -756,7 +759,7 @@ impl Handler {
         let mut download = Download { agent: self.agent.clone(), who, host, name, encoding: res.headers().get(CONTENT_ENCODING).cloned(), bytes: Vec::new() };
         res.map(|body| {
             Body::from(BoxBody::new(body.map_frame(move |frame| {
-                if let Some(data) = frame.data_ref().filter(|data| download.bytes.len() + data.len() <= MAX_BODY) {
+                if let Some(data) = frame.data_ref().filter(|data| download.bytes.len() + data.len() <= MAX_DOWNLOAD) {
                     download.bytes.extend_from_slice(data);
                 }
                 frame
@@ -771,12 +774,12 @@ impl Handler {
         let (kind, name) = (header(CONTENT_TYPE), header(CONTENT_DISPOSITION));
         let file = name.starts_with("attachment") || ["octet-stream", "zip", "msdownload", "msi", "x-dosexec", "java-archive"].iter().any(|part| kind.contains(part));
         let size = header(CONTENT_LENGTH).parse::<usize>().ok();
-        // shortcut: files over 64 MB or of unknown size pass unscanned, spool to disk if that matters
-        if !file || size.is_none_or(|size| size > MAX_BODY) {
+        // shortcut: files over 96 MB or of unknown size pass unscanned, spool to disk if that matters
+        if !file || size.is_none_or(|size| size > MAX_DOWNLOAD) {
             return res;
         }
         let (parts, body) = res.into_parts();
-        let Ok(body) = Limited::new(body, MAX_BODY).collect().await else {
+        let Ok(body) = Limited::new(body, MAX_DOWNLOAD).collect().await else {
             return answer(StatusCode::BAD_GATEWAY, "text/plain", "The download broke off.".into());
         };
         let bytes = body.to_bytes();
@@ -830,7 +833,7 @@ impl Drop for Download {
         }
         runtime.spawn(async move {
             let Ok(plain) = decode_response(packed) else { return };
-            let Ok(body) = Limited::new(plain.into_body(), MAX_BODY).collect().await else { return };
+            let Ok(body) = Limited::new(plain.into_body(), MAX_DOWNLOAD).collect().await else { return };
             let (bytes, label) = (body.to_bytes(), name.clone());
             let read = tokio::task::spawn_blocking(move || extract::extract(&label, &bytes, false).ok()).await;
             if let Ok(Some(content)) = read {

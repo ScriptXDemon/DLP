@@ -386,6 +386,18 @@ function LocalModelSection({
         }
       />
       <SettingsRow
+        title={gt`Read only parts of very long text`}
+        description={gt`Past about 960,000 characters the model reads the most telling parts and the fixed rules read everything. When off, such text is not sent.`}
+        control={
+          <Switch
+            aria-label={gt`Read only parts of very long text`}
+            disabled={locked || !policy.ai.enabled}
+            checked={policy.ai.sampleLong ?? false}
+            onCheckedChange={(sampleLong) => void saveAi({ sampleLong })}
+          />
+        }
+      />
+      <SettingsRow
         title={gt`Instructions`}
         description={gt`Describe in plain words what else your company treats as confidential.`}
       >

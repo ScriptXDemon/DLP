@@ -313,7 +313,8 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     let rule = |category, label, regex: &str, group, accept| Rule {
         category,
         label,
-        regex: Regex::new(regex).unwrap(),
+        // With a boundary that follows Unicode, one "é" in a text makes the search thirty times slower.
+        regex: Regex::new(&regex.replace(r"\b", r"(?-u:\b)")).unwrap(),
         group,
         accept,
     };
@@ -388,8 +389,8 @@ fn plain(c: char) -> Option<char> {
 }
 
 /// The plain form of the text and, for each of its bytes, where that byte came from. None when
-/// there is nothing to change.
-fn fold(text: &str) -> Option<(String, Vec<usize>)> {
+/// there is nothing to change. Four bytes a place, since no text here comes near 4 GB.
+fn fold(text: &str) -> Option<(String, Vec<u32>)> {
     if text.is_ascii() || text.chars().all(|c| plain(c) == Some(c)) {
         return None;
     }
@@ -398,10 +399,10 @@ fn fold(text: &str) -> Option<(String, Vec<usize>)> {
     for (at, c) in text.char_indices() {
         if let Some(c) = plain(c) {
             out.push(c);
-            from.resize(out.len(), at);
+            from.resize(out.len(), at as u32);
         }
     }
-    from.push(text.len());
+    from.push(text.len() as u32);
     Some((out, from))
 }
 
@@ -472,7 +473,7 @@ impl Detector {
         let mut found = self.scan_plain(text, scope);
         if let Some((folded, from)) = fold(text) {
             for mut finding in self.scan_plain(&folded, scope) {
-                (finding.start, finding.end) = (from[finding.start], from[finding.end]);
+                (finding.start, finding.end) = (from[finding.start] as usize, from[finding.end] as usize);
                 finding.sample = mask(&text[finding.start..finding.end]);
                 found.push(finding);
             }
@@ -660,6 +661,7 @@ mod tests {
             ("call (415) 555-2671.", "phone"),
             ("mobile 9876543210", "phone"),
             ("mail priya.shah@acme.in", "email"),
+            ("mail müller@acme.de", "email"),
             ("the admin password is Winter2024!", "credential"),
             ("API_KEY=ab12cd34ef56", "credential"),
             ("postgres://app:hunter22@db/prod", "credential"),
@@ -764,6 +766,15 @@ mod tests {
         let tags: Vec<_> = PLACEHOLDER.find_iter(&redacted).map(|m| m.as_str()).collect();
         assert_eq!(tags[1], tags[2]);
         assert_ne!(tags[1], tags[3]);
+    }
+
+    /// Word boundaries that follow Unicode make this take half a minute.
+    #[test]
+    fn other_scripts_do_not_slow_the_rules() {
+        let text = "2026-12-01 the café pump – shelf order ready, 42 pieces for hall नौ\n".repeat(100_000);
+        let started = std::time::Instant::now();
+        assert_eq!(detector().scan(&text, Scope::Full), []);
+        assert!(started.elapsed().as_secs() < if cfg!(debug_assertions) { 60 } else { 3 }, "{:?}", started.elapsed());
     }
 
     #[test]

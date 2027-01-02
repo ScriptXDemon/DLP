@@ -83,6 +83,7 @@ export const PrivacyPolicy = Schema.Struct({
     instructions: Schema.String,
     /** The model may be shown scans and pictures. */
     vision: Schema.Boolean,
+    sampleLong: Schema.optionalKey(Schema.Boolean),
     key: Schema.String,
   }),
   extraHosts: Schema.Array(Schema.String),

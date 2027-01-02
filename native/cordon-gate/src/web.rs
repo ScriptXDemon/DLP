@@ -30,7 +30,10 @@ const TYPED: &[&str] = &[
     "instructions", "extracted_content", "file_name", "filename", "fileName", "userPrompt", "user_input", "custom_instructions", "description",
 ];
 
-const MAX_UPLOAD: usize = 64 * 1024 * 1024;
+const MAX_UPLOAD: usize = crate::extract::MAX_FILE;
+const HELD_FOR: Duration = Duration::from_secs(1800);
+/// All uploads in parts together.
+const MAX_HELD: usize = 5 * MAX_UPLOAD;
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
     headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or("")
@@ -298,7 +301,7 @@ fn chunk(host: &str, out: &Outgoing) -> Chunk {
         if offset == 0 && total == Some(end + 1) {
             return Chunk::Whole;
         }
-        let id = query(out.query, "upload_id").unwrap_or_default();
+        let id = query(out.query, "upload_id").or_else(|| query(out.query, "guid")).unwrap_or_default();
         return Chunk::Part { session: session(&format!("{}|{id}", out.path)), offset, total, last: false };
     }
     let command = header(out.headers, "x-goog-upload-command").to_ascii_lowercase();
@@ -333,6 +336,10 @@ fn chunk(host: &str, out: &Outgoing) -> Chunk {
     }
     if out.path.contains("/upload_session/") || out.path.contains("/upload_session_") {
         let about: Value = serde_json::from_str(header(out.headers, "dropbox-api-arg")).unwrap_or_default();
+        // This form of the request may bring the last bytes along.
+        if let (true, Some(id)) = (out.path.ends_with("/finish"), about["cursor"]["session_id"].as_str()) {
+            return Chunk::Part { session: session(id), offset: about["cursor"]["offset"].as_u64().unwrap_or(0), total: None, last: true };
+        }
         if out.path.contains("finish") {
             let body: Value = serde_json::from_slice(out.body).unwrap_or_default();
             let id = [&about["cursor"]["session_id"], &body["entries"][0]["cursor"]["session_id"]].iter().find_map(|id| id.as_str()).unwrap_or_default().to_owned();
@@ -357,6 +364,14 @@ struct Session {
     size: usize,
     name: String,
     touched: Instant,
+    /// Its parts are no longer all here, so nothing may end it: the site would keep what it has.
+    lost: bool,
+}
+
+impl Session {
+    fn lose(&mut self) {
+        (self.parts, self.lost) = (BTreeMap::new(), true);
+    }
 }
 
 /// Uploads under way. A site has the file only once its last part arrives, so the check waits
@@ -372,13 +387,14 @@ impl Uploads {
             Chunk::Finish { session } => (session, true),
             Chunk::Part { session, offset, total, last } => {
                 let mut open = self.0.lock().unwrap();
-                open.retain(|_, upload| upload.touched.elapsed() < Duration::from_secs(1800));
-                let upload = open.entry(session.clone()).or_insert_with(|| Session { parts: BTreeMap::new(), size: 0, name: out.name(), touched: Instant::now() });
+                open.values_mut().filter(|upload| upload.touched.elapsed() > HELD_FOR).for_each(Session::lose);
+                let held: usize = open.values().flat_map(|upload| upload.parts.values()).map(Vec::len).sum();
+                let upload = open.entry(session.clone()).or_insert_with(|| Session { parts: BTreeMap::new(), size: 0, name: out.name(), touched: Instant::now(), lost: false });
                 upload.touched = Instant::now();
                 upload.size += out.body.len();
-                if upload.size > MAX_UPLOAD || total.is_some_and(|total| total > MAX_UPLOAD as u64) {
+                if upload.lost || upload.size > MAX_UPLOAD || total.is_some_and(|total| total > MAX_UPLOAD as u64) || held + out.body.len() > MAX_HELD {
                     // Held at once: the parts cannot be kept, so the whole never could be checked.
-                    upload.parts.clear();
+                    upload.lose();
                     return vec![Piece::TooLarge { name: upload.name.clone() }];
                 }
                 // A retried part replaces the first try.
@@ -394,7 +410,11 @@ impl Uploads {
         }
         let open = self.0.lock().unwrap();
         // Kept until it goes stale, so a retried last part is checked against the whole again.
+        // shortcut: parts sent before a restart of this service are not known here, keep their sizes on disk if that is abused
         let Some(upload) = open.get(&session) else { return Vec::new() };
+        if upload.lost || upload.touched.elapsed() > HELD_FOR {
+            return vec![Piece::TooLarge { name: upload.name.clone() }];
+        }
         vec![Piece::File { name: upload.name.clone(), bytes: upload.parts.values().flatten().copied().collect() }]
     }
 }
@@ -489,5 +509,30 @@ mod tests {
         assert_eq!(whole(send(&up, Kind::Files, "POST", &format!("{box_part}/commit"), &[("content-type", "application/json")], b"{}")), "abc");
         let big = format!("bytes 0-2/{}", MAX_UPLOAD + 1);
         assert!(matches!(send(&up, Kind::Files, "PUT", "a.sharepoint.com/big", &[("content-range", &big)], b"abc")[..], [Piece::TooLarge { .. }]));
+
+        // Ending an upload that was refused must not leave its first parts with the site.
+        let part = |offset: usize, body: &[u8]| {
+            let about = format!(r#"{{"cursor":{{"session_id":"s9","offset":{offset}}}}}"#);
+            send(&up, Kind::Files, "POST", "content.dropboxapi.com/2/files/upload_session/append_v2", &[("dropbox-api-arg", &about)], body)
+        };
+        assert!(part(0, b"card 4539").is_empty());
+        assert!(matches!(part(9, &vec![b'a'; MAX_UPLOAD])[..], [Piece::TooLarge { .. }]));
+        let end = |up: &Uploads, id: &str, body: &[u8]| {
+            let about = format!(r#"{{"cursor":{{"session_id":"{id}","offset":9}}}}"#);
+            send(up, Kind::Files, "POST", "content.dropboxapi.com/2/files/upload_session/finish", &[("dropbox-api-arg", &about)], body)
+        };
+        let batch = br#"{"entries":[{"cursor":{"session_id":"s9","offset":9}}]}"#;
+        assert!(matches!(end(&up, "s9", b"")[..], [Piece::TooLarge { .. }]));
+        assert!(matches!(send(&up, Kind::Files, "POST", "content.dropboxapi.com/2/files/upload_session/finish_batch", &[("content-type", "application/json")], batch)[..], [Piece::TooLarge { .. }]));
+        // Nor may waiting until the parts are forgotten.
+        let late = Uploads::default();
+        let (part, commit) = ("wetransfer.com/k?partNumber=1&uploadId=w", "wetransfer.com/k?uploadId=w");
+        assert!(send(&late, Kind::Files, "PUT", part, &[], b"abc").is_empty());
+        late.0.lock().unwrap().values_mut().for_each(|upload| upload.touched = Instant::now().checked_sub(HELD_FOR * 2).unwrap());
+        assert!(matches!(send(&late, Kind::Files, "POST", commit, &[], b"")[..], [Piece::TooLarge { .. }]));
+        assert!(matches!(send(&late, Kind::Files, "PUT", part, &[], b"abc")[..], [Piece::TooLarge { .. }]));
+        // The last bytes may come with the end.
+        assert!(send(&late, Kind::Files, "POST", "content.dropboxapi.com/2/files/upload_session/append_v2", &[("dropbox-api-arg", r#"{"cursor":{"session_id":"t","offset":0}}"#)], b"card 4539").is_empty());
+        assert_eq!(whole(end(&late, "t", b" 1488")), "card 4539 1488");
     }
 }

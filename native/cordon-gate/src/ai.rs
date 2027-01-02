@@ -19,7 +19,7 @@ use std::{
 
 const CHUNK: usize = 12_000;
 const OVERLAP: usize = 400;
-/// About 150,000 words. Past this the model reads a sample of a table and refuses other text.
+/// About 150,000 words. Past this the model reads a sample of a table, and other text only if the policy allows a sample.
 const MAX_CHUNKS: usize = 80;
 /// Of those, how many may hold the rows of a long table that are unlike the others.
 const MAX_ODD: usize = 30;
@@ -142,7 +142,7 @@ fn key(policy: &AiPolicy, kind: &str, content: &[u8]) -> [u8; 32] {
         .chain_update(policy.model.as_bytes())
         .chain_update([0])
         .chain_update(policy.instructions.as_bytes())
-        .chain_update([0])
+        .chain_update([u8::from(policy.sample_long)])
         .chain_update(content)
         .finalize()
         .into()
@@ -171,10 +171,16 @@ impl Classifier {
             parts = chunks(text);
             whole = parts.len() <= MAX_CHUNKS;
             if !whole {
-                if !is_table(text) {
+                let table = is_table(text);
+                if !table && !policy.ai.sample_long {
                     return Err(format!("The text is too long to be read in full ({} of at most {} thousand characters).", text.len() / 1000, MAX_CHUNKS * CHUNK / 1000));
                 }
-                parts = sample(parts, chunks(&odd_rows(text)));
+                let mut odd = chunks(&odd_rows(text));
+                if !table {
+                    odd.truncate(MAX_ODD / 2);
+                    odd.extend(telling(&parts));
+                }
+                parts = sample(parts, odd);
             }
         }
         let quotes = self.answers(policy, key, parts.into_iter().map(|part| Value::from(format!("TEXT:\n<<<\n{part}\n>>>"))).collect()).await?;
@@ -382,6 +388,27 @@ fn sample(mut parts: Vec<String>, mut odd: Vec<String>) -> Vec<String> {
     picked.into_iter().map(|n| std::mem::take(&mut parts[n])).chain(odd).collect()
 }
 
+/// The pieces with the most different words of private business, of a text that has no rows to compare.
+/// shortcut: words in English, German and Hindi; a secret in plain words elsewhere is read only if a spread piece meets it
+fn telling(parts: &[String]) -> Vec<String> {
+    static WORDS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(concat!(
+            r"(?i)(?-u:\b)(?:confidential|secret|internal only|do not (?:share|forward)|keep (?:this )?quiet|between us|embargo(?:ed)?|unreleased|unannounced|not (?:yet )?(?:public|announced|filed)|before (?:the|we) announce(?:ment)?|nda",
+            r"|salary|salaries|payroll|bonus|dismiss(?:al|ed)|terminat(?:e|ed|ion)|layoffs?|resign(?:ed|ation)?|warning letter|harassment|diagnos(?:is|ed)|medical|pregnan(?:t|cy)|disability",
+            r"|acqui(?:re|red|sition)|merger|takeover|due diligence|term sheet|valuation|investors?|revenue|profits?|margins?|forecast|budget|crores?|lakhs?|million|discount|bid|tender|supplier price|unit cost|contract",
+            r"|lawsuit|litigation|settlement|patent|invention|prototype|trial results?|yield|defects?|vulnerabilit(?:y|ies)|breach|password|credentials?",
+            r"|vertraulich|gehalt|kündigung|übernahme|umsatz|angebot|entlassung)(?-u:\b)|गोपनीय|वेतन|अधिग्रहण|मुनाफा|करोड़|लाख",
+        )).unwrap()
+    });
+    let mut scored: Vec<(usize, &String)> = parts
+        .iter()
+        .map(|part| (WORDS.find_iter(part).map(|word| word.as_str().to_lowercase()).collect::<std::collections::HashSet<_>>().len(), part))
+        .filter(|(score, _)| *score > 0)
+        .collect();
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    scored.into_iter().take(MAX_ODD / 2).map(|(_, part)| part.clone()).collect()
+}
+
 /// The rows with the most words that hardly any other row has, such as a remark in a stock list,
 /// under the headings of their sheets.
 /// shortcut: a private row made of ordinary words and other numbers does not stand out; only reading every row would show it
@@ -512,6 +539,12 @@ mod tests {
         assert!(sample(chunks(&stock), chunks(&odd)).iter().any(|part| part.contains(secret)));
         let sheets = odd_rows(&format!("{SHEET}Stock\nItem | Pieces\n{}{SHEET}Pay\nName | Salary\nRavi | 1200000\n", "Box | 7\n".repeat(300)));
         assert!(sheets.contains("Sheet: Pay\nName | Salary\n"), "{sheets}");
+        let secret = "The takeover of Orbitron closes in March. Keep this quiet until the merger is announced, the valuation is 40 crore.";
+        let minutes: String = (0..60_000).map(|n| if n == 41_234 { format!("{secret}\n") } else { format!("On day {n} the team met in the hall and talked about the weather and the long way home.\n") }).collect();
+        let parts = chunks(&minutes);
+        assert!(!is_table(&minutes) && parts.len() > 5 * MAX_CHUNKS);
+        let found = telling(&parts);
+        assert!(found.len() <= 2 && found[0].contains(secret), "{}", found.len());
         assert!(!is_table(&"We met, and then we left.\nNothing else happened that day.\n".repeat(30)));
     }
 

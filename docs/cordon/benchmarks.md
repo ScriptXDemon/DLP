@@ -1,6 +1,6 @@
 # How many people can one Qwen server check?
 
-Measured on 31 December 2026, 01:05 to 03:36, on the farm and on this laptop, with Cordon 0.1.20 unless a section says otherwise. All texts were invented. Sections 9 to 16 were measured later the same day with 0.1.22 to 0.1.27.
+Measured on 31 December 2026, 01:05 to 03:36, on the farm and on this laptop, with Cordon 0.1.20 unless a section says otherwise. All texts were invented. Sections 9 to 16 were measured later the same day with 0.1.22 to 0.1.27, section 17 on 2 January 2027 with 0.1.28.
 
 ## The short answer
 
@@ -88,7 +88,7 @@ One private passage is hidden in a large harmless file. Three farm boxes shared 
 
 - We tried 15 files. The secret was found in all 15, and 13 harmless versions passed.
 - The two that were stopped are a warehouse list with items, quantities and shelves. Qwen called it internal stock data. Many companies would agree. One that does not can say so in the instructions.
-- **Tables over about 900,000 characters are sampled, not read in full.** Cordon shows Qwen 80 pieces: the start of each sheet (up to 40) and places spread over the rest. The fixed rules still read every row. Plain text that long is refused instead.
+- **Tables over about 900,000 characters are sampled, not read in full.** Cordon shows Qwen 80 pieces: the start of each sheet (up to 40) and places spread over the rest. The fixed rules still read every row. Plain text that long is refused instead, unless the company allows a sample (section 17).
 - **From version 0.1.22, Qwen also gets the rows with the most unusual words.** We hid one private row among 200,000. Version 0.1.21 missed all three rows we tried. Version 0.1.22 stopped a remark about a takeover and a person's salary, and still missed a short code name ("Falcon launch moved to 9 June"). It took 73 s instead of 69 s on one farm box. A private row made of ordinary words and numbers can still get past Qwen.
 
 ## 6. Cordon itself, without the model
@@ -241,3 +241,20 @@ Still stopped by mistake: published results, company news and adverts with a sal
 - A normal working day of real people, with their own documents.
 - What the agent costs a laptop in processor time and battery over a day.
 - One large server card in place of several farm boxes.
+
+## 17. Files up to 200 MB, 0.1.28
+
+On this laptop. A stand-in took the place of the model and answered at once, so the times are Cordon's own.
+
+| File | Time | Most memory | Result |
+|---|---|---|---|
+| 63 MB text with a few letters like é, 0.1.27 | 75.7 s | 657 MB | card found |
+| The same, 0.1.28 | 5.1 s | 653 MB | card found |
+| 198 MB English text, rules only | 7.2 s | 680 MB | card found |
+| 190 MB text with é and –, and pieces for the model | 17.2 s | 1,158 MB | card found |
+| 190 MB upload from a browser, through the agent | 6.6 s | 979 MB | stopped |
+| 206 MB, 400 MB and 1,500 MB | under 1 s | no more | refused |
+
+- **Before 0.1.28 one letter such as é, ₹ or – made the fixed rules about 27 times slower.** Text in Hindi or German was always slow.
+- **Very long text can now be read in pieces, if the company allows it.** With that setting, a remark about a takeover was found in 5 MB and in 190 MB of meeting notes: Cordon picked its piece among the 80 for the model. We have not yet measured with Qwen how many secrets in ordinary words are missed.
+- Add Qwen's own time for 80 pieces: about one minute on one box (section 5).

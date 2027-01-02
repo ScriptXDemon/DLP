@@ -2,8 +2,9 @@
 //! the caller blocks it: a file nobody could check must not leave.
 use std::io::{Cursor, Read};
 
-const MAX_FILE: usize = 64 * 1024 * 1024;
-const MAX_EXPANDED: u64 = 128 * 1024 * 1024;
+/// Files stay in memory while they are checked, and laptops have little of it.
+pub const MAX_FILE: usize = 200 * 1024 * 1024;
+const MAX_EXPANDED: u64 = 200 * 1024 * 1024;
 /// In one document, and in everything inside an archive together.
 const MAX_IMAGES: usize = 60;
 const MAX_PICTURES: usize = 300;
@@ -33,7 +34,7 @@ pub fn extract(name: &str, bytes: &[u8], look: bool) -> Result<Content, String> 
 /// `expanded` counts what came out of archives, over all levels.
 fn read(name: &str, bytes: &[u8], look: bool, depth: usize, expanded: &mut u64, out: &mut Content) -> Result<(), String> {
     if bytes.len() > MAX_FILE {
-        return Err("it is larger than 64 MB".into());
+        return Err("it is larger than 200 MB".into());
     }
     if bytes.starts_with(b"%PDF") {
         return pdf(bytes, look, out);

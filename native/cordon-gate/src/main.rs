@@ -107,7 +107,13 @@ async fn scan(State(engine): State<App>, Json(input): Json<ScanInput>) -> Json<V
     let mut allowed = note("message", &message);
     let mut files = Vec::new();
     for file in &input.files {
-        let checked = match tokio::fs::read(&file.path).await {
+        let read = async {
+            // One byte past the limit is enough to refuse it; the app takes files of 2 GB.
+            let mut bytes = Vec::new();
+            tokio::fs::File::open(&file.path).await?.take(extract::MAX_FILE as u64 + 1).read_to_end(&mut bytes).await?;
+            std::io::Result::Ok(bytes)
+        };
+        let checked = match read.await {
             Ok(bytes) => {
                 if input.approve {
                     engine.approve_file(&file.name, bytes.clone()).await;

@@ -8726,6 +8726,8 @@
   "c64ab020a8d1c210": "Model",
   "b4879de87f54b962": "Show pictures to the model",
   "76148337978e666c": "For scans, screenshots and charts. Turn it on only if the model can read pictures.",
+  "3b541f0177d12453": "Read only parts of very long text",
+  "748ce13629f69536": "Past about 960,000 characters the model reads the most telling parts and the fixed rules read everything. When off, such text is not sent.",
   "3ff3dc70aa94787d": "Model for new threads in this project.",
   "da6b32170d640ab8": "Default model for new threads. Projects can override it.",
   "7e128bf076790e29": "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",

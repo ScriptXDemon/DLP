@@ -111,6 +111,10 @@ pub struct AiPolicy {
     pub vision: bool,
     /// Sent as a bearer token, for a model server that serves the whole company.
     pub key: String,
+    /// Lets the model read only the telling parts of a text too long to read in full, instead of refusing it.
+    /// Written only when on, since laptops with an older agent refuse a policy with a word they do not know.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sample_long: bool,
 }
 
 impl Default for Policy {
@@ -150,6 +154,7 @@ impl Default for AiPolicy {
             instructions: String::new(),
             vision: false,
             key: String::new(),
+            sample_long: false,
         }
     }
 }
